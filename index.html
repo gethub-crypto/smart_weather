@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexHome Weather — Smart Living, Simplified</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #0b0f17;
+      --card-bg: rgba(20, 27, 40, 0.72);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --orange: #f97316;
+      --orange-glow: rgba(249, 115, 22, 0.45);
+    }
+    * { box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+    body {
+      background-color: var(--bg-main);
+      color: #f8fafc;
+      min-height: 100vh;
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(249, 115, 22, 0.12), transparent 28%),
+        radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 26%),
+        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.08), transparent 32%);
+      overflow-x: hidden;
+    }
+    .glass {
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .orange-glow { box-shadow: 0 0 18px var(--orange-glow); }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(249, 115, 22, 0.08));
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      color: #fb923c;
+      box-shadow: 0 0 20px rgba(249, 115, 22, 0.22);
+    }
+    .toggle {
+      position: relative; width: 42px; height: 22px; border-radius: 999px;
+      background: rgba(255,255,255,0.16); cursor: pointer; transition: all .25s ease; flex-shrink: 0;
+    }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+      border-radius: 50%; background: #fff; transition: all .25s ease;
+    }
+    .toggle.on {
+      background: var(--toggle-color, #f97316);
+      box-shadow: 0 0 12px var(--toggle-color, #f97316);
+    }
+    .toggle.on::after { transform: translateX(20px); }
+
+    /* Dynamic weather backgrounds for hero cards */
+    .weather-bg {
+      background:
+        linear-gradient(180deg, rgba(15,23,42,0.12) 0%, rgba(15,23,42,0.82) 100%),
+        url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=900&q=80') center/cover no-repeat;
+      transition: background-image 0.6s ease;
+    }
+    .room-bg {
+      background:
+        linear-gradient(180deg, rgba(11,15,23,0.42) 0%, rgba(11,15,23,0.18) 45%, rgba(11,15,23,0.84) 100%),
+        url('https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+      transition: background-image 0.6s ease;
+    }
+    .room-bg.theme-sun {
+      background:
+        linear-gradient(180deg, rgba(11,15,23,0.35), rgba(11,15,23,0.82)),
+        url('https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+    }
+    .room-bg.theme-night {
+      background:
+        linear-gradient(180deg, rgba(5,10,24,0.55), rgba(5,10,24,0.88)),
+        url('https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+    }
+    .room-bg.theme-rain {
+      background:
+        linear-gradient(180deg, rgba(10,18,30,0.55), rgba(10,18,30,0.85)),
+        url('https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+    }
+    .room-bg.theme-snow {
+      background:
+        linear-gradient(180deg, rgba(15,23,42,0.45), rgba(15,23,42,0.82)),
+        url('https://images.unsplash.com/photo-1483664852095-d6cc6870702d?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+    }
+    .room-bg.theme-fog {
+      background:
+        linear-gradient(180deg, rgba(15,23,42,0.5), rgba(15,23,42,0.85)),
+        url('https://images.unsplash.com/photo-1487621167305-5d248087c724?auto=format&fit=crop&w=1500&q=85') center/cover no-repeat;
+    }
+    .vertical-slider {
+      writing-mode: bt-lr; -webkit-appearance: slider-vertical;
+      width: 8px; height: 110px; accent-color: #f97316; cursor: pointer;
+    }
+    .hourly-scroll::-webkit-scrollbar { height: 4px; }
+    .hourly-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 99px; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .pulse-dot { animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  </style>
+</head>
+<body class="p-3 md:p-5">
+
+  <div class="max-w-[1500px] mx-auto flex gap-4">
+
+    <!-- ================= SIDEBAR ================= -->
+    <aside class="glass rounded-3xl w-20 lg:w-56 flex-shrink-0 flex flex-col justify-between p-3 lg:p-4">
+      <div>
+        <div class="flex items-center gap-3 px-1 py-2 mb-6">
+          <div class="w-11 h-11 rounded-2xl bg-orange-500/15 border border-orange-500/40 flex items-center justify-center text-orange-400 text-xl orange-glow">
+            <i class="fa-solid fa-house-chimney-window"></i>
+          </div>
+          <div class="hidden lg:block">
+            <h1 class="font-bold text-lg leading-tight tracking-tight">Nex<span class="text-orange-400">Home</span></h1>
+            <p class="text-[11px] text-slate-400">Smart Living, Simplified</p>
+          </div>
+        </div>
+
+        <nav class="space-y-2">
+          <a href="#" class="nav-item active flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium">
+            <i class="fa-solid fa-cloud-sun w-5 text-center"></i>
+            <span class="hidden lg:inline">Погода</span>
+          </a>
+          <a href="#forecastSection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-calendar-days w-5 text-center"></i>
+            <span class="hidden lg:inline">Прогноз</span>
+          </a>
+          <a href="#airCard" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-leaf w-5 text-center"></i>
+            <span class="hidden lg:inline">Воздух</span>
+          </a>
+          <a href="#hourlySection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-clock w-5 text-center"></i>
+            <span class="hidden lg:inline">По часам</span>
+          </a>
+          <button onclick="detectLocation()" class="w-full nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-location-crosshairs w-5 text-center text-orange-400"></i>
+            <span class="hidden lg:inline">Моё место</span>
+          </button>
+          <button onclick="toggleUnit()" class="w-full nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-temperature-half w-5 text-center"></i>
+            <span class="hidden lg:inline">°C / °F</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="hidden lg:flex items-end gap-2 pt-6 px-2 text-orange-300/80">
+        <i class="fa-solid fa-seedling text-3xl text-emerald-400/80"></i>
+        <span class="font-['Caveat'] text-2xl leading-none text-amber-300">Good Vibes Only</span>
+      </div>
+    </aside>
+
+    <!-- ================= MAIN ================= -->
+    <div class="flex-1 min-w-0 flex flex-col gap-4">
+
+      <!-- HEADER -->
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="relative flex-1 min-w-[260px] max-w-xl">
+          <div class="glass rounded-2xl px-4 py-2.5 flex items-center gap-3">
+            <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
+            <input id="citySearch" type="text" autocomplete="off" placeholder="Поиск города или выберите из списка..." class="bg-transparent outline-none text-sm text-slate-200 placeholder-slate-400 w-full" />
+            <button onclick="detectLocation()" title="Определить моё местоположение" class="text-orange-400 hover:text-orange-300 transition px-1">
+              <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
+          </div>
+          <!-- Search dropdown -->
+          <div id="searchResults" class="hidden absolute left-0 right-0 top-12 z-50 glass rounded-2xl overflow-hidden divide-y divide-white/10"></div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button onclick="loadWeather(state.lat, state.lon, state.city, state.country)" class="w-11 h-11 rounded-2xl glass flex items-center justify-center text-slate-300 hover:text-orange-400 transition" title="Обновить">
+            <i id="refreshIcon" class="fa-solid fa-rotate-right"></i>
+          </button>
+
+          <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-orange-500/20 border border-orange-400/40 flex items-center justify-center text-orange-300">
+              <i class="fa-solid fa-user-astronaut"></i>
+            </div>
+            <div class="hidden sm:block text-left leading-tight">
+              <p class="text-sm font-semibold">Simon Holloway</p>
+              <p class="text-[11px] text-slate-400">Home Owner</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Quick City Presets -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+        <span class="text-slate-400 whitespace-nowrap"><i class="fa-solid fa-star text-amber-400 mr-1"></i>Быстрый выбор:</span>
+        <button onclick="pickCity(23.8103,90.4125,'Дакка','Бангладеш')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇧🇩 Дакка</button>
+        <button onclick="pickCity(55.7558,37.6173,'Москва','Россия')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇷🇺 Москва</button>
+        <button onclick="pickCity(50.4501,30.5234,'Киев','Украина')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇦 Киев</button>
+        <button onclick="pickCity(43.2389,76.8897,'Алматы','Казахстан')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇰🇿 Алматы</button>
+        <button onclick="pickCity(51.5074,-0.1278,'Лондон','Великобритания')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇬🇧 Лондон</button>
+        <button onclick="pickCity(35.6762,139.6503,'Токио','Япония')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇯🇵 Токио</button>
+        <button onclick="pickCity(40.7128,-74.0060,'Нью-Йорк','США')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇸 Нью-Йорк</button>
+      </div>
+
+      <!-- DASHBOARD GRID -->
+      <main class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+        <!-- LEFT COLUMN -->
+        <section class="xl:col-span-4 2xl:col-span-3 flex flex-col gap-4">
+
+          <!-- WEATHER HERO -->
+          <div id="weatherHero" class="glass rounded-3xl overflow-hidden relative min-h-[215px] flex flex-col justify-between p-4 weather-bg">
+            <div class="flex justify-between items-start text-xs text-slate-200">
+              <span class="flex items-center gap-1.5 font-medium">
+                <i class="fa-solid fa-location-dot text-orange-400"></i>
+                <span id="locCity">Загрузка...</span>
+              </span>
+              <span id="locDate" class="text-slate-300">—</span>
+            </div>
+
+            <div class="flex items-center gap-3 my-2">
+              <div class="relative text-amber-300 w-12 h-12 flex items-center justify-center">
+                <i id="heroWeatherIcon" class="fa-solid fa-cloud-sun text-4xl drop-shadow-[0_0_12px_rgba(251,191,36,0.7)]"></i>
+              </div>
+              <div>
+                <div id="heroTemp" class="text-4xl font-bold tracking-tight">—°</div>
+                <div id="heroDesc" class="text-xs text-slate-300">Получение данных...</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-xs">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-droplet text-sky-400"></i>
+                <div>
+                  <p class="text-slate-400 text-[10px]">Влажность</p>
+                  <p id="heroHumidity" class="font-semibold">—%</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-wind text-teal-300"></i>
+                <div>
+                  <p class="text-slate-400 text-[10px]">Ветер</p>
+                  <p id="heroWind" class="font-semibold">— км/ч</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-leaf text-emerald-400"></i>
+                <div>
+                  <p class="text-slate-400 text-[10px]">Воздух</p>
+                  <p id="heroAqi" class="font-semibold text-emerald-400">—</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AIR QUALITY -->
+          <div id="airCard" class="glass rounded-3xl p-4 bg-gradient-to-br from-emerald-950/70 via-emerald-900/30 to-slate-900/80 border-emerald-500/20">
+            <div class="flex justify-between items-start mb-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                  <i class="fa-solid fa-leaf"></i>
+                </div>
+                <div>
+                  <h3 class="font-semibold text-sm">Качество воздуха</h3>
+                  <p id="aqSub" class="text-[11px] text-slate-400">Европейский AQI</p>
+                </div>
+              </div>
+              <span id="aqBadge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500 text-slate-950">—</span>
+            </div>
+
+            <div class="flex items-center justify-between mt-2">
+              <div class="relative w-36 h-32 flex items-center justify-center">
+                <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="48" stroke="rgba(255,255,255,0.08)" stroke-width="10" fill="none" stroke-dasharray="226 302" stroke-linecap="round" />
+                  <circle id="aqCircle" cx="60" cy="60" r="48" stroke="#34d399" stroke-width="10" fill="none" stroke-dasharray="40 302" stroke-linecap="round" class="drop-shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+                </svg>
+                <div class="absolute text-center">
+                  <p class="text-[10px] text-slate-400 uppercase tracking-wider">AQI</p>
+                  <p id="aqValue" class="text-3xl font-bold text-emerald-300 leading-none">—</p>
+                  <p id="aqStatus" class="text-[10px] text-slate-400 mt-1">—</p>
+                </div>
+              </div>
+
+              <div class="text-right space-y-2">
+                <div class="inline-block text-left">
+                  <p class="text-[10px] text-slate-400">PM2.5</p>
+                  <p id="pm25" class="text-sm font-semibold text-emerald-300">— µg/m³</p>
+                </div>
+                <div class="inline-block text-left">
+                  <p class="text-[10px] text-slate-400">PM10 / O₃</p>
+                  <p id="pm10" class="text-xs font-medium text-slate-300">— / —</p>
+                </div>
+                <svg viewBox="0 0 100 36" class="w-24 h-9 ml-auto">
+                  <path id="aqSpark" d="M2 28 Q 18 12, 34 22 T 66 14 T 98 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- TEMPERATURE GAUGE -->
+          <div class="glass rounded-3xl p-4 bg-gradient-to-br from-amber-950/60 via-orange-950/25 to-slate-900/80 border-amber-500/20 flex-1 flex flex-col justify-between">
+            <div class="flex justify-between items-start">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center">
+                  <i class="fa-solid fa-temperature-half"></i>
+                </div>
+                <div>
+                  <h3 class="font-semibold text-sm">Температура</h3>
+                  <p id="tempSub" class="text-[11px] text-slate-400">Ощущается как —</p>
+                </div>
+              </div>
+              <button onclick="toggleUnit()" id="unitBadge" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                °C
+              </button>
+            </div>
+
+            <div class="relative flex items-center justify-between mt-4">
+              <div class="text-center">
+                <p class="text-[10px] text-slate-400">Мин</p>
+                <p id="tempMin" class="text-sm font-semibold text-sky-300">—</p>
+              </div>
+
+              <div class="relative flex flex-col items-center">
+                <svg class="w-40 h-24" viewBox="0 0 160 90">
+                  <path d="M 20 80 A 60 60 0 0 1 140 80" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="10" stroke-linecap="round" />
+                  <path id="tempArc" d="M 20 80 A 60 60 0 0 1 140 80" fill="none" stroke="url(#tempGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="90 190" class="drop-shadow-[0_0_10px_rgba(249,115,22,0.6)]" />
+                  <defs>
+                    <linearGradient id="tempGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#38bdf8" />
+                      <stop offset="50%" stop-color="#fb923c" />
+                      <stop offset="100%" stop-color="#fde047" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+                <div class="absolute bottom-1 text-center">
+                  <p id="gaugeTemp" class="text-2xl font-bold">—°</p>
+                  <p id="gaugeSub" class="text-[11px] text-sky-300 flex items-center justify-center gap-1">
+                    <i class="fa-regular fa-snowflake"></i> Комфорт
+                  </p>
+                </div>
+              </div>
+
+              <div class="text-center">
+                <p class="text-[10px] text-slate-400">Макс</p>
+                <p id="tempMax" class="text-sm font-semibold text-amber-300">—</p>
+              </div>
+            </div>
+
+            <div class="flex justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-white/10">
+              <span>Точка росы: <b id="dewPoint" class="text-slate-200">—</b></span>
+              <span>Давление: <b id="pressureMini" class="text-slate-200">—</b></span>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- RIGHT AREA -->
+        <section class="xl:col-span-8 2xl:col-span-9 flex flex-col gap-4">
+
+          <!-- TOP HERO: TODAY / SCENE -->
+          <div id="mainHero" class="glass rounded-3xl overflow-hidden relative min-h-[340px] flex flex-col justify-between p-4 room-bg">
+            <!-- Top Tabs -->
+            <div class="flex flex-wrap items-center gap-2 z-10">
+              <span class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-orange-500 text-white orange-glow flex items-center gap-1.5">
+                <i class="fa-solid fa-cloud-sun text-[11px]"></i> Сегодня
+              </span>
+              <a href="#hourlySection" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-900/60 border border-white/10 text-slate-300 hover:bg-white/10 transition">По часам</a>
+              <a href="#forecastSection" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-900/60 border border-white/10 text-slate-300 hover:bg-white/10 transition">7 дней</a>
+              <span id="heroBadgeTime" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-900/60 border border-white/10 text-sky-300">—</span>
+            </div>
+
+            <!-- Center Weather Hub -->
+            <div class="my-4 flex items-center justify-center relative z-10">
+              <div class="relative w-72 h-48 flex items-center justify-center">
+                <!-- Center Hub -->
+                <div class="w-20 h-20 rounded-3xl bg-slate-900/80 border border-sky-400/50 backdrop-blur-md flex flex-col items-center justify-center text-sky-300 shadow-[0_0_28px_rgba(56,189,248,0.45)] z-10">
+                  <i id="hubIcon" class="fa-solid fa-cloud-sun text-2xl"></i>
+                  <span id="hubHour" class="text-[10px] mt-1 text-slate-300">Сейчас</span>
+                </div>
+
+                <!-- Floating nodes -->
+                <div class="absolute top-0 left-4 w-11 h-11 rounded-2xl bg-slate-900/75 border border-white/15 backdrop-blur flex flex-col items-center justify-center text-amber-300 shadow-lg">
+                  <i class="fa-solid fa-sun text-xs"></i>
+                  <span id="nodeUv" class="text-[9px] mt-0.5">УФ —</span>
+                </div>
+                <div class="absolute top-1 right-4 w-11 h-11 rounded-2xl bg-slate-900/75 border border-white/15 backdrop-blur flex flex-col items-center justify-center text-sky-300 shadow-lg">
+                  <i class="fa-solid fa-droplet text-xs"></i>
+                  <span id="nodeRain" class="text-[9px] mt-0.5">—%</span>
+                </div>
+                <div class="absolute bottom-2 left-0 w-11 h-11 rounded-2xl bg-slate-900/75 border border-white/15 backdrop-blur flex flex-col items-center justify-center text-indigo-300 shadow-lg">
+                  <i class="fa-solid fa-wind text-xs"></i>
+                  <span id="nodeWind" class="text-[9px] mt-0.5">—</span>
+                </div>
+                <div class="absolute bottom-1 right-6 w-11 h-11 rounded-2xl bg-slate-900/75 border border-white/15 backdrop-blur flex flex-col items-center justify-center text-emerald-300 shadow-lg">
+                  <i class="fa-solid fa-eye text-xs"></i>
+                  <span id="nodeVis" class="text-[9px] mt-0.5">—</span>
+                </div>
+                <div class="absolute bottom-0 left-1/2 -translate-x-1/2 w-11 h-11 rounded-2xl bg-slate-900/75 border border-white/15 backdrop-blur flex flex-col items-center justify-center text-cyan-300 shadow-lg">
+                  <i class="fa-solid fa-gauge-high text-xs"></i>
+                  <span id="nodePress" class="text-[9px] mt-0.5">—</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Hour Preview Slider -->
+            <div class="absolute right-4 top-1/2 -translate-y-1/2 z-10 glass rounded-2xl px-2.5 py-3 flex flex-col items-center gap-2 bg-slate-950/70">
+              <i class="fa-regular fa-clock text-amber-300 text-sm"></i>
+              <span id="sliderHourLabel" class="text-[11px] font-semibold">Сейчас</span>
+              <input id="hourSlider" type="range" min="0" max="12" value="0" class="vertical-slider" />
+              <button onclick="resetHourPreview()" title="Сбросить на сейчас" class="w-7 h-7 rounded-full bg-white/10 hover:bg-orange-500 transition flex items-center justify-center text-xs mt-1">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+            </div>
+
+            <!-- Bottom Pills -->
+            <div class="flex flex-wrap items-center justify-between gap-2 z-10">
+              <span class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                <span id="liveStatus">Live • Обновлено</span>
+              </span>
+
+              <div class="flex items-center gap-2 ml-auto">
+                <a id="radarLink" href="https://windy.com" target="_blank" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
+                  <i class="fa-solid fa-satellite-dish text-slate-400"></i> Радар
+                </a>
+                <button onclick="document.documentElement.requestFullscreen?.()" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
+                  Full Screen <i class="fa-solid fa-expand text-[11px]"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM: 4 MINI CARDS + FORECAST CHART -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+            <!-- 2x2 Detail Cards -->
+            <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
+
+              <!-- Advice / Clothing -->
+              <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-amber-950/50 to-slate-900/70 flex flex-col justify-between">
+                <div class="flex justify-between items-start">
+                  <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                    <i class="fa-solid fa-shirt"></i>
+                  </div>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Совет</span>
+                </div>
+                <div class="mt-3">
+                  <h4 class="text-sm font-semibold">Одежда и зонт</h4>
+                  <p id="adviceClothes" class="text-[11px] text-slate-300 mt-1 leading-snug">—</p>
+                </div>
+              </div>
+
+              <!-- Wind & Gusts -->
+              <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-sky-950/50 to-slate-900/70 flex flex-col justify-between">
+                <div class="flex justify-between items-start">
+                  <div class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center">
+                    <i class="fa-solid fa-wind"></i>
+                  </div>
+                  <span id="windDirBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">—</span>
+                </div>
+                <div class="mt-3">
+                  <h4 class="text-sm font-semibold">Ветер и порывы</h4>
+                  <p id="windMain" class="text-[11px] text-sky-300 mt-0.5">— км/ч</p>
+                  <p id="windGust" class="text-[11px] text-slate-400">Порывы: — км/ч</p>
+                </div>
+              </div>
+
+              <!-- UV & Sun -->
+              <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-purple-950/50 to-slate-900/70 flex flex-col justify-between">
+                <div class="flex justify-between items-start">
+                  <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center">
+                    <i class="fa-solid fa-sun"></i>
+                  </div>
+                  <span id="uvBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300">УФ —</span>
+                </div>
+                <div class="mt-3">
+                  <h4 class="text-sm font-semibold">Солнце и УФ</h4>
+                  <p id="sunTimes" class="text-[11px] text-slate-300 mt-0.5">↑ — / ↓ —</p>
+                  <p id="dayLength" class="text-[11px] text-purple-300 mt-0.5">Световой день: —</p>
+                </div>
+              </div>
+
+              <!-- Rain / Humidity / Moon -->
+              <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-emerald-950/50 to-slate-900/70 flex flex-col justify-between">
+                <div class="flex justify-between items-start">
+                  <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                    <i class="fa-solid fa-cloud-rain"></i>
+                  </div>
+                  <span id="rainBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">—%</span>
+                </div>
+                <div class="mt-3">
+                  <h4 class="text-sm font-semibold">Осадки и Луна</h4>
+                  <p id="rainSum" class="text-[11px] text-emerald-300 mt-0.5">За сегодня: — мм</p>
+                  <p id="moonPhase" class="text-[11px] text-slate-400">Луна: —</p>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Forecast Chart + 7-day / Hourly strip -->
+            <div id="forecastSection" class="lg:col-span-7 glass rounded-3xl p-4 flex flex-col justify-between bg-gradient-to-br from-slate-900/80 to-sky-950/30">
+              <div class="flex flex-wrap justify-between items-start gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                    <i class="fa-solid fa-chart-column"></i>
+                  </div>
+                  <div>
+                    <h3 class="font-semibold text-sm">Прогноз погоды</h3>
+                    <div class="flex gap-1 mt-1">
+                      <button onclick="setChartMode('day')" id="chartBtnDay" class="px-2 py-0.5 rounded-full text-[10px] bg-orange-500 text-white font-semibold">7 дней</button>
+                      <button onclick="setChartMode('hour')" id="chartBtnHour" class="px-2 py-0.5 rounded-full text-[10px] bg-white/10 text-slate-300 hover:bg-white/20">24 часа</button>
+                      <button onclick="setChartMode('rain')" id="chartBtnRain" class="px-2 py-0.5 rounded-full text-[10px] bg-white/10 text-slate-300 hover:bg-white/20">Осадки %</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="text-right">
+                  <p id="chartHeadline" class="text-2xl font-bold leading-none">—</p>
+                  <p id="chartSubline" class="text-[11px] text-emerald-400 mt-1">—</p>
+                </div>
+              </div>
+
+              <!-- Chart bars -->
+              <div id="chartBars" class="mt-4 flex items-end justify-between gap-2 h-32 pt-6 border-b border-white/10 pb-2 relative">
+                <!-- JS injected -->
+              </div>
+
+              <!-- 7-day mini forecast strip -->
+              <div id="forecastStrip" class="grid grid-cols-7 gap-1.5 mt-3 text-center"></div>
+            </div>
+
+          </div>
+
+          <!-- HOURLY FORECAST STRIP -->
+          <div id="hourlySection" class="glass rounded-3xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center text-sm">
+                  <i class="fa-solid fa-clock"></i>
+                </div>
+                <div>
+                  <h3 class="font-semibold text-sm">Почасовой прогноз на 24 часа</h3>
+                  <p class="text-[11px] text-slate-400">Температура • Осадки % • Ветер</p>
+                </div>
+              </div>
+              <span id="hourlyTz" class="text-[11px] text-slate-400">—</span>
+            </div>
+            <div id="hourlyList" class="hourly-scroll flex gap-2.5 overflow-x-auto pb-2">
+              <!-- JS injected -->
+            </div>
+          </div>
+
+        </section>
+
+      </main>
+
+      <!-- FOOTER -->
+      <footer class="flex items-center justify-between text-xs text-slate-400 px-2 pt-1">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-leaf text-emerald-400"></i>
+          <span>Save Energy • A Greener Tomorrow</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span>
+        </div>
+      </footer>
+
+    </div>
+  </div>
+
+  <script>
+    // ================= STATE =================
+    const state = {
+      lat: 23.8103,
+      lon: 90.4125,
+      city: 'Дакка',
+      country: 'Бангладеш',
+      unit: localStorage.getItem('nex_unit') || 'C',
+      weather: null,
+      air: null,
+      chartMode: 'day',
+      previewHourIndex: 0
+    };
+
+    // ================= WMO CODE MAP =================
+    function weatherInfo(code, isDay = 1) {
+      const map = {
+        0: { desc: 'Ясно', icon: isDay ? 'fa-sun' : 'fa-moon', theme: isDay ? 'theme-sun' : 'theme-night', color: 'text-amber-300' },
+        1: { desc: 'Преимущественно ясно', icon: isDay ? 'fa-cloud-sun' : 'fa-cloud-moon', theme: isDay ? 'theme-sun' : 'theme-night', color: 'text-amber-300' },
+        2: { desc: 'Переменная облачность', icon: 'fa-cloud-sun', theme: 'theme-sun', color: 'text-amber-200' },
+        3: { desc: 'Пасмурно', icon: 'fa-cloud', theme: 'theme-fog', color: 'text-slate-300' },
+        45: { desc: 'Туман', icon: 'fa-smog', theme: 'theme-fog', color: 'text-slate-300' },
+        48: { desc: 'Изморозь', icon: 'fa-smog', theme: 'theme-fog', color: 'text-slate-300' },
+        51: { desc: 'Слабая морось', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        53: { desc: 'Морось', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        55: { desc: 'Сильная морось', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        61: { desc: 'Слабый дождь', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        63: { desc: 'Дождь', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        65: { desc: 'Сильный дождь', icon: 'fa-cloud-showers-heavy', theme: 'theme-rain', color: 'text-sky-300' },
+        66: { desc: 'Ледяной дождь', icon: 'fa-cloud-rain', theme: 'theme-rain', color: 'text-sky-300' },
+        67: { desc: 'Сильный ледяной дождь', icon: 'fa-cloud-showers-heavy', theme: 'theme-rain', color: 'text-sky-300' },
+        71: { desc: 'Слабый снег', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        73: { desc: 'Снег', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        75: { desc: 'Сильный снег', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        77: { desc: 'Снежные зёрна', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        80: { desc: 'Ливень', icon: 'fa-cloud-showers-heavy', theme: 'theme-rain', color: 'text-sky-300' },
+        81: { desc: 'Сильный ливень', icon: 'fa-cloud-showers-heavy', theme: 'theme-rain', color: 'text-sky-300' },
+        82: { desc: 'Очень сильный ливень', icon: 'fa-cloud-showers-water', theme: 'theme-rain', color: 'text-sky-300' },
+        85: { desc: 'Снегопад', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        86: { desc: 'Сильный снегопад', icon: 'fa-snowflake', theme: 'theme-snow', color: 'text-sky-200' },
+        95: { desc: 'Гроза', icon: 'fa-cloud-bolt', theme: 'theme-rain', color: 'text-amber-300' },
+        96: { desc: 'Гроза с градом', icon: 'fa-cloud-bolt', theme: 'theme-rain', color: 'text-amber-300' },
+        99: { desc: 'Сильная гроза с градом', icon: 'fa-cloud-bolt', theme: 'theme-rain', color: 'text-amber-300' }
+      };
+      return map[code] || { desc: 'Облачно', icon: 'fa-cloud', theme: 'theme-fog', color: 'text-slate-300' };
+    }
+
+    function toDisplayTemp(c) {
+      const v = state.unit === 'F' ? (c * 9 / 5 + 32) : c;
+      return Math.round(v * 10) / 10;
+    }
+    function fmtTemp(c, digits = 0) {
+      const v = state.unit === 'F' ? (c * 9 / 5 + 32) : c;
+      return `${digits ? v.toFixed(1) : Math.round(v)}°${state.unit}`;
+    }
+
+    function degToCompass(deg) {
+      const dirs = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function moonPhaseCalc(date = new Date()) {
+      let lp = 2551443;
+      let now = new Date(date);
+      let newMoon = new Date('2000-01-06T18:14:00Z');
+      let phase = ((now - newMoon) / 1000) % lp;
+      let age = Math.floor(phase / (24 * 3600));
+      if (age < 1) return '🌑 Новолуние';
+      if (age < 7) return '🌒 Растущий серп';
+      if (age < 8) return '🌓 Первая четверть';
+      if (age < 14) return '🌔 Растущая луна';
+      if (age < 15) return '🌕 Полнолуние';
+      if (age < 22) return '🌖 Убывающая луна';
+      if (age < 23) return '🌗 Последняя четверть';
+      return '🌘 Старый серп';
+    }
+
+    // ================= SEARCH =================
+    const searchInput = document.getElementById('citySearch');
+    const searchResults = document.getElementById('searchResults');
+    let searchTimer = null;
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      const q = searchInput.value.trim();
+      if (q.length < 2) {
+        searchResults.classList.add('hidden');
+        return;
+      }
+      searchTimer = setTimeout(() => fetchGeocode(q), 350);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!searchResults.contains(e.target) && e.target !== searchInput) {
+        searchResults.classList.add('hidden');
+      }
+    });
+
+    async function fetchGeocode(q) {
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ru&format=json`);
+        const data = await res.json();
+        const items = data.results || [];
+        if (!items.length) {
+          searchResults.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400">Ничего не найдено</div>`;
+        } else {
+          searchResults.innerHTML = items.map(item => `
+            <button onclick="pickCity(${item.latitude}, ${item.longitude}, '${(item.name || '').replace(/'/g,"")}', '${(item.country || '').replace(/'/g,"")}')"
+              class="w-full text-left px-4 py-2.5 hover:bg-white/10 transition flex items-center justify-between text-sm">
+              <span>${item.name}${item.admin1 ? ', ' + item.admin1 : ''}</span>
+              <span class="text-xs text-slate-400">${item.country || ''}</span>
+            </button>
+          `).join('');
+        }
+        searchResults.classList.remove('hidden');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function pickCity(lat, lon, city, country) {
+      searchResults.classList.add('hidden');
+      searchInput.value = `${city}, ${country}`;
+      loadWeather(lat, lon, city, country);
+    }
+
+    // ================= GEOLOCATION =================
+    function detectLocation() {
+      if (!navigator.geolocation) {
+        alert('Геолокация не поддерживается браузером');
+        return;
+      }
+      document.getElementById('liveStatus').textContent = 'Определение GPS...';
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        let city = 'Моё местоположение';
+        let country = '';
+        try {
+          const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`);
+          const d = await r.json();
+          city = d.city || d.locality || d.principalSubdivision || city;
+          country = d.countryName || '';
+        } catch (e) {}
+        searchInput.value = country ? `${city}, ${country}` : city;
+        loadWeather(lat, lon, city, country);
+      }, (err) => {
+        console.warn(err);
+        document.getElementById('liveStatus').textContent = 'Доступ к геолокации запрещён';
+        alert('Не удалось получить доступ к геолокации. Выберите город вручную или из быстрых кнопок.');
+      }, { enableHighAccuracy: true, timeout: 8000 });
+    }
+
+    // ================= MAIN WEATHER LOAD =================
+    async function loadWeather(lat, lon, city, country) {
+      state.lat = lat;
+      state.lon = lon;
+      state.city = city;
+      state.country = country;
+      localStorage.setItem('nex_geo', JSON.stringify({ lat, lon, city, country }));
+
+      const refreshIcon = document.getElementById('refreshIcon');
+      refreshIcon.classList.add('spin');
+
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+          `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility` +
+          `&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index,is_day,visibility` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max` +
+          `&timezone=auto&forecast_days=7`;
+
+        const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=pm10,pm2_5,ozone,nitrogen_dioxide,european_aqi,us_aqi&timezone=auto`;
+
+        const [wRes, aRes] = await Promise.all([fetch(url), fetch(airUrl)]);
+        const wData = await wRes.json();
+        const aData = await aRes.json();
+
+        state.weather = wData;
+        state.air = aData;
+        state.previewHourIndex = 0;
+
+        renderAll();
+
+        const now = new Date();
+        document.getElementById('liveStatus').textContent = `Live • ${now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+      } catch (err) {
+        console.error('Weather load error:', err);
+        document.getElementById('liveStatus').textContent = 'Ошибка загрузки данных';
+      } finally {
+        refreshIcon.classList.remove('spin');
+      }
+    }
+
+    // ================= RENDER =================
+    function renderAll() {
+      const w = state.weather;
+      const a = state.air;
+      if (!w) return;
+
+      const cur = w.current;
+      const daily = w.daily;
+      const info = weatherInfo(cur.weather_code, cur.is_day);
+
+      // Location & Date
+      document.getElementById('locCity').textContent = state.country ? `${state.city}, ${state.country}` : state.city;
+      const todayDate = new Date();
+      document.getElementById('locDate').textContent = todayDate.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+
+      // Hero weather card
+      document.getElementById('heroTemp').textContent = fmtTemp(cur.temperature_2m);
+      document.getElementById('heroDesc').textContent = info.desc;
+      const heroIcon = document.getElementById('heroWeatherIcon');
+      heroIcon.className = `fa-solid ${info.icon} text-4xl drop-shadow-[0_0_12px_rgba(251,191,36,0.7)] ${info.color}`;
+      document.getElementById('heroHumidity').textContent = `${cur.relative_humidity_2m}%`;
+      document.getElementById('heroWind').textContent = `${Math.round(cur.wind_speed_10m)} км/ч`;
+
+      // Main hero theme
+      const mainHero = document.getElementById('mainHero');
+      mainHero.className = `glass rounded-3xl overflow-hidden relative min-h-[340px] flex flex-col justify-between p-4 room-bg ${info.theme}`;
+
+      // AQI
+      const euAqi = a?.current?.european_aqi ?? 0;
+      const pm25Val = a?.current?.pm2_5 ?? 0;
+      const pm10Val = a?.current?.pm10 ?? 0;
+      const o3Val = a?.current?.ozone ?? 0;
+      let aqLabel = 'Хорошо', aqColor = '#34d399', aqText = 'text-emerald-300', aqBadgeBg = 'bg-emerald-500';
+      if (euAqi > 20) { aqLabel = 'Приемлемо'; aqColor = '#facc15'; aqText = 'text-amber-300'; aqBadgeBg = 'bg-amber-400'; }
+      if (euAqi > 40) { aqLabel = 'Средне'; aqColor = '#fb923c'; aqText = 'text-orange-300'; aqBadgeBg = 'bg-orange-400'; }
+      if (euAqi > 60) { aqLabel = 'Плохо'; aqColor = '#f87171'; aqText = 'text-red-300'; aqBadgeBg = 'bg-red-400'; }
+      if (euAqi > 80) { aqLabel = 'Очень плохо'; aqColor = '#c084fc'; aqText = 'text-purple-300'; aqBadgeBg = 'bg-purple-400'; }
+
+      document.getElementById('heroAqi').textContent = aqLabel;
+      document.getElementById('heroAqi').className = `font-semibold ${aqText}`;
+      document.getElementById('aqValue').textContent = Math.round(euAqi);
+      document.getElementById('aqValue').className = `text-3xl font-bold leading-none ${aqText}`;
+      document.getElementById('aqBadge').textContent = aqLabel;
+      document.getElementById('aqBadge').className = `px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-950 ${aqBadgeBg}`;
+      document.getElementById('aqStatus').textContent = aqLabel;
+      document.getElementById('pm25').textContent = `${pm25Val.toFixed(1)} µg/m³`;
+      document.getElementById('pm10').textContent = `${pm10Val.toFixed(0)} / ${o3Val.toFixed(0)} µg/m³`;
+
+      const aqCircle = document.getElementById('aqCircle');
+      const pct = Math.min(226, Math.max(12, (Math.min(euAqi, 100) / 100) * 226));
+      aqCircle.setAttribute('stroke', aqColor);
+      aqCircle.setAttribute('stroke-dasharray', `${pct} 302`);
+      document.getElementById('aqSpark').setAttribute('stroke', aqColor);
+
+      // Temperature gauge
+      const tCur = cur.temperature_2m;
+      const tMin = daily.temperature_2m_min[0];
+      const tMax = daily.temperature_2m_max[0];
+      const feels = cur.apparent_temperature;
+      document.getElementById('tempSub').textContent = `Ощущается как ${fmtTemp(feels)}`;
+      document.getElementById('tempMin').textContent = fmtTemp(tMin);
+      document.getElementById('tempMax').textContent = fmtTemp(tMax);
+      document.getElementById('gaugeTemp').textContent = fmtTemp(tCur, 1);
+      document.getElementById('gaugeSub').innerHTML = tCur < 0
+        ? `<i class="fa-regular fa-snowflake"></i> Морозно`
+        : tCur < 15 ? `<i class="fa-solid fa-wind"></i> Прохладно`
+        : tCur < 26 ? `<i class="fa-solid fa-check"></i> Комфорт`
+        : `<i class="fa-solid fa-fire"></i> Жарко`;
+
+      const span = Math.max(1, tMax - tMin);
+      const frac = Math.min(1, Math.max(0, (tCur - tMin) / span));
+      document.getElementById('tempArc').setAttribute('stroke-dasharray', `${Math.round(45 + frac * 145)} 190`);
+
+      const dew = cur.temperature_2m - ((100 - cur.relative_humidity_2m) / 5);
+      document.getElementById('dewPoint').textContent = fmtTemp(dew);
+      document.getElementById('pressureMini').textContent = `${Math.round(cur.pressure_msl)} гПа`;
+
+      // Hero floating nodes
+      const uvToday = daily.uv_index_max[0] ?? 0;
+      const rainProbToday = daily.precipitation_probability_max[0] ?? 0;
+      document.getElementById('nodeUv').textContent = `УФ ${Math.round(uvToday)}`;
+      document.getElementById('nodeRain').textContent = `${Math.round(rainProbToday)}%`;
+      document.getElementById('nodeWind').textContent = `${Math.round(cur.wind_speed_10m)}`;
+      const visKm = cur.visibility ? (cur.visibility / 1000).toFixed(1) : '—';
+      document.getElementById('nodeVis').textContent = `${visKm}км`;
+      document.getElementById('nodePress').textContent = `${Math.round(cur.pressure_msl)}`;
+      document.getElementById('heroBadgeTime').textContent = `${state.city} • ${cur.is_day ? 'День' : 'Ночь'}`;
+
+      // 2x2 Mini Cards
+      renderAdvice(tCur, feels, rainProbToday, cur.wind_speed_10m, uvToday);
+      document.getElementById('windMain').textContent = `${Math.round(cur.wind_speed_10m)} км/ч`;
+      document.getElementById('windGust').textContent = `Порывы: ${Math.round(cur.wind_gusts_10m ?? cur.wind_speed_10m)} км/ч`;
+      document.getElementById('windDirBadge').textContent = `${degToCompass(cur.wind_direction_10m)} ${Math.round(cur.wind_direction_10m)}°`;
+
+      document.getElementById('uvBadge').textContent = `УФ ${Math.round(uvToday)}`;
+      const sr = new Date(daily.sunrise[0]).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const ss = new Date(daily.sunset[0]).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('sunTimes').textContent = `↑ ${sr} / ↓ ${ss}`;
+      const dlH = Math.floor(daily.daylight_duration[0] / 3600);
+      const dlM = Math.round((daily.daylight_duration[0] % 3600) / 60);
+      document.getElementById('dayLength').textContent = `Световой день: ${dlH}ч ${dlM}м`;
+
+      document.getElementById('rainBadge').textContent = `${Math.round(rainProbToday)}%`;
+      document.getElementById('rainSum').textContent = `За сегодня: ${(daily.precipitation_sum[0] ?? 0).toFixed(1)} мм`;
+      document.getElementById('moonPhase').textContent = `Луна: ${moonPhaseCalc()}`;
+
+      // Hourly strip
+      renderHourly();
+      // Forecast strip & chart
+      renderForecastStrip();
+      renderChart();
+
+      // Update slider preview
+      renderHourPreview(0);
+    }
+
+    function renderAdvice(t, feels, rainProb, wind, uv) {
+      const parts = [];
+      if (t <= 0) parts.push('Тёплая куртка и шапка');
+      else if (t < 10) parts.push('Куртка и свитер');
+      else if (t < 18) parts.push('Лёгкая куртка/кофта');
+      else if (t < 27) parts.push('Футболка/рубашка');
+      else parts.push('Лёгкая одежда, пейте воду');
+
+      if (rainProb >= 45) parts.push('возьмите зонт ☔');
+      if (wind >= 35) parts.push('ветрено 🌬️');
+      if (uv >= 6) parts.push('нужен SPF 🕶️');
+      document.getElementById('adviceClothes').textContent = parts.join(', ');
+    }
+
+    function renderHourly() {
+      const w = state.weather;
+      if (!w?.hourly) return;
+      const nowIso = w.current.time.slice(0, 13);
+      let startIdx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+      if (startIdx < 0) startIdx = 0;
+      const list = document.getElementById('hourlyList');
+      document.getElementById('hourlyTz').textContent = `Часовой пояс: ${w.timezone}`;
+
+      const chunk = [];
+      for (let i = startIdx; i < Math.min(startIdx + 24, w.hourly.time.length); i++) {
+        const time = new Date(w.hourly.time[i]);
+        const hh = time.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const temp = w.hourly.temperature_2m[i];
+        const code = w.hourly.weather_code[i];
+        const inf = weatherInfo(code, w.hourly.is_day?.[i] ?? 1);
+        const rain = w.hourly.precipitation_probability?.[i] ?? 0;
+        const wind = Math.round(w.hourly.wind_speed_10m?.[i] ?? 0);
+        const uv = w.hourly.uv_index?.[i] ?? 0;
+
+        chunk.push(`
+          <div class="glass rounded-2xl p-2.5 min-w-[92px] flex flex-col items-center text-center border-white/10">
+            <span class="text-[11px] text-slate-400">${i === startIdx ? 'Сейчас' : hh}</span>
+            <i class="fa-solid ${inf.icon} ${inf.color} text-lg my-1.5"></i>
+            <span class="text-sm font-bold">${fmtTemp(temp)}</span>
+            <span class="text-[10px] text-sky-300 mt-1"><i class="fa-solid fa-droplet mr-0.5"></i>${Math.round(rain)}%</span>
+            <span class="text-[10px] text-slate-400">${wind} км/ч</span>
+            ${uv >= 3 ? `<span class="text-[9px] text-amber-300 mt-0.5">УФ ${uv.toFixed(1)}</span>` : ''}
+          </div>
+        `);
+      }
+      list.innerHTML = chunk.join('');
+    }
+
+    function renderForecastStrip() {
+      const d = state.weather.daily;
+      const strip = document.getElementById('forecastStrip');
+      strip.innerHTML = d.time.map((dateStr, idx) => {
+        const dt = new Date(dateStr);
+        const dayName = idx === 0 ? 'Сегодня' : dt.toLocaleDateString('ru-RU', { weekday: 'short' });
+        const inf = weatherInfo(d.weather_code[idx], 1);
+        const rain = d.precipitation_probability_max?.[idx] ?? 0;
+        return `
+          <div class="rounded-xl py-1.5 px-1 bg-white/5 border border-white/5 flex flex-col items-center">
+            <span class="text-[10px] text-slate-400">${dayName}</span>
+            <i class="fa-solid ${inf.icon} ${inf.color} text-sm my-1"></i>
+            <span class="text-[11px] font-semibold">${fmtTemp(d.temperature_2m_max[idx])}</span>
+            <span class="text-[10px] text-slate-400">${fmtTemp(d.temperature_2m_min[idx])}</span>
+            <span class="text-[9px] text-sky-300">${Math.round(rain)}%</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setChartMode(mode) {
+      state.chartMode = mode;
+      ['day','hour','rain'].forEach(m => {
+        const btn = document.getElementById('chartBtn' + m[0].toUpperCase() + m.slice(1));
+        if (!btn) return;
+        if (m === mode) {
+          btn.className = 'px-2 py-0.5 rounded-full text-[10px] bg-orange-500 text-white font-semibold';
+        } else {
+          btn.className = 'px-2 py-0.5 rounded-full text-[10px] bg-white/10 text-slate-300 hover:bg-white/20';
+        }
+      });
+      renderChart();
+    }
+
+    function renderChart() {
+      const w = state.weather;
+      if (!w) return;
+      const barsEl = document.getElementById('chartBars');
+      const headline = document.getElementById('chartHeadline');
+      const subline = document.getElementById('chartSubline');
+
+      let labels = [];
+      let values = [];
+      let unitLabel = '';
+      let highlightIdx = 0;
+
+      if (state.chartMode === 'day') {
+        labels = w.daily.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
+        values = w.daily.temperature_2m_max.map(v => state.unit === 'F' ? (v * 9/5 + 32) : v);
+        unitLabel = `°${state.unit}`;
+        highlightIdx = values.indexOf(Math.max(...values));
+        headline.textContent = fmtTemp(w.daily.temperature_2m_max[0]);
+        subline.textContent = `Мин ${fmtTemp(w.daily.temperature_2m_min[0])} • Осадки ${Math.round(w.daily.precipitation_probability_max[0] ?? 0)}%`;
+      } else if (state.chartMode === 'hour') {
+        const nowIso = w.current.time.slice(0, 13);
+        let startIdx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+        if (startIdx < 0) startIdx = 0;
+        const slice = w.hourly.time.slice(startIdx, startIdx + 12);
+        labels = slice.map(t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit' }));
+        values = w.hourly.temperature_2m.slice(startIdx, startIdx + 12).map(v => state.unit === 'F' ? (v * 9/5 + 32) : v);
+        unitLabel = `°${state.unit}`;
+        highlightIdx = values.indexOf(Math.max(...values));
+        headline.textContent = fmtTemp(w.current.temperature_2m);
+        subline.textContent = `Прогноз на 12 часов вперёд`;
+      } else {
+        labels = w.daily.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
+        values = w.daily.precipitation_probability_max.map(v => v ?? 0);
+        unitLabel = '%';
+        highlightIdx = values.indexOf(Math.max(...values));
+        headline.textContent = `${Math.round(values[0] ?? 0)}%`;
+        subline.textContent = `Макс вероятность осадков: ${Math.round(Math.max(...values))}%`;
+      }
+
+      const maxVal = Math.max(...values, 1);
+      barsEl.innerHTML = `
+        <div class="absolute top-0 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-orange-500 text-[10px] font-bold text-white shadow-lg orange-glow z-10"
+             style="left: ${((highlightIdx + 0.5) / values.length) * 100}%">
+          ${unitLabel === '%' ? Math.round(values[highlightIdx]) + '%' : Math.round(values[highlightIdx]) + unitLabel}
+        </div>
+      ` + values.map((v, i) => {
+        const h = Math.max(10, Math.round((v / maxVal) * 92));
+        const isPeak = i === highlightIdx;
+        return `
+          <div class="flex flex-col items-center gap-1.5 flex-1">
+            <div class="w-4 rounded-t-md ${isPeak ? 'bg-orange-500 orange-glow' : 'bg-emerald-400/75'}" style="height:${h}px"></div>
+            <span class="text-[10px] ${isPeak ? 'text-white font-semibold' : 'text-slate-400'}">${labels[i]}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ================= HOUR PREVIEW SLIDER =================
+    const hourSlider = document.getElementById('hourSlider');
+    hourSlider.addEventListener('input', (e) => {
+      renderHourPreview(Number(e.target.value));
+    });
+
+    function renderHourPreview(offset) {
+      const w = state.weather;
+      if (!w) return;
+      const nowIso = w.current.time.slice(0, 13);
+      let startIdx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+      if (startIdx < 0) startIdx = 0;
+      const idx = Math.min(startIdx + offset, w.hourly.time.length - 1);
+      const dt = new Date(w.hourly.time[idx]);
+      const label = offset === 0 ? 'Сейчас' : dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('sliderHourLabel').textContent = label;
+      document.getElementById('hubHour').textContent = offset === 0 ? 'Сейчас' : label;
+
+      const code = w.hourly.weather_code[idx];
+      const inf = weatherInfo(code, w.hourly.is_day?.[idx] ?? 1);
+      const hubIcon = document.getElementById('hubIcon');
+      hubIcon.className = `fa-solid ${inf.icon} text-2xl ${inf.color}`;
+      document.getElementById('nodeUv').textContent = `УФ ${Math.round(w.hourly.uv_index?.[idx] ?? 0)}`;
+      document.getElementById('nodeRain').textContent = `${Math.round(w.hourly.precipitation_probability?.[idx] ?? 0)}%`;
+      document.getElementById('nodeWind').textContent = `${Math.round(w.hourly.wind_speed_10m?.[idx] ?? 0)}`;
+      document.getElementById('heroBadgeTime').textContent = `${state.city} • ${fmtTemp(w.hourly.temperature_2m[idx])} в ${label}`;
+    }
+
+    function resetHourPreview() {
+      hourSlider.value = 0;
+      renderHourPreview(0);
+    }
+
+    function toggleUnit() {
+      state.unit = state.unit === 'C' ? 'F' : 'C';
+      localStorage.setItem('nex_unit', state.unit);
+      document.getElementById('unitBadge').textContent = `°${state.unit}`;
+      renderAll();
+    }
+
+    // ================= INIT =================
+    (function init() {
+      document.getElementById('unitBadge').textContent = `°${state.unit}`;
+      const saved = localStorage.getItem('nex_geo');
+      if (saved) {
+        try {
+          const g = JSON.parse(saved);
+          searchInput.value = g.country ? `${g.city}, ${g.country}` : g.city;
+          loadWeather(g.lat, g.lon, g.city, g.country);
+          return;
+        } catch (e) {}
+      }
+      // Default load (Дакка как на референсе) + можно нажать "Моё место"
+      searchInput.value = 'Дакка, Бангладеш';
+      loadWeather(state.lat, state.lon, state.city, state.country);
+    })();
+  </script>
+</body>
+</html>
