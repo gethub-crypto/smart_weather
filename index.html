@@ -113,6 +113,10 @@
             <i class="fa-solid fa-cloud-sun w-5 text-center"></i>
             <span class="hidden lg:inline">Погода</span>
           </a>
+          <a href="#meteoSection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-heart-pulse w-5 text-center"></i>
+            <span class="hidden lg:inline">Метео-риск</span>
+          </a>
           <a href="#forecastSection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
             <i class="fa-solid fa-calendar-days w-5 text-center"></i>
             <span class="hidden lg:inline">Прогноз</span>
@@ -124,10 +128,6 @@
           <a href="#hourlySection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
             <i class="fa-solid fa-clock w-5 text-center"></i>
             <span class="hidden lg:inline">По часам</span>
-          </a>
-          <a href="#extendedSection" class="nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
-            <i class="fa-solid fa-chart-line w-5 text-center"></i>
-            <span class="hidden lg:inline">Индексы</span>
           </a>
           <button onclick="detectLocation()" class="w-full nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
             <i class="fa-solid fa-location-crosshairs w-5 text-center text-orange-400"></i>
@@ -285,7 +285,6 @@
               </div>
             </div>
 
-            <!-- Extended air row -->
             <div class="grid grid-cols-4 gap-1.5 mt-3 pt-3 border-t border-white/10 text-center">
               <div class="rounded-xl bg-white/5 py-1.5">
                 <p class="text-[9px] text-slate-400">NO₂</p>
@@ -468,7 +467,6 @@
 
             <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
 
-              <!-- Advice / Clothing -->
               <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-amber-950/50 to-slate-900/70 flex flex-col justify-between">
                 <div class="flex justify-between items-start">
                   <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
@@ -482,7 +480,6 @@
                 </div>
               </div>
 
-              <!-- Wind & Gusts -->
               <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-sky-950/50 to-slate-900/70 flex flex-col justify-between">
                 <div class="flex justify-between items-start">
                   <div class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center">
@@ -498,7 +495,6 @@
                 </div>
               </div>
 
-              <!-- UV & Sun -->
               <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-purple-950/50 to-slate-900/70 flex flex-col justify-between">
                 <div class="flex justify-between items-start">
                   <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center">
@@ -514,7 +510,6 @@
                 </div>
               </div>
 
-              <!-- Rain / Humidity / Moon -->
               <div class="glass rounded-3xl p-3.5 bg-gradient-to-br from-emerald-950/50 to-slate-900/70 flex flex-col justify-between">
                 <div class="flex justify-between items-start">
                   <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
@@ -579,10 +574,83 @@
             <div id="hourlyList" class="hourly-scroll flex gap-2.5 overflow-x-auto pb-2"></div>
           </div>
 
-          <!-- NEW: EXTENDED SECTION — Pollen | Environment | Comfort -->
+          <!-- ===== METEOSENSITIVE BLOCK ===== -->
+          <div id="meteoSection" class="glass rounded-3xl p-4 bg-gradient-to-br from-indigo-950/50 via-purple-950/20 to-slate-900/75 border-purple-500/25">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center">
+                  <i class="fa-solid fa-heart-pulse"></i>
+                </div>
+                <div>
+                  <h3 class="font-semibold text-sm">Метеочувствительность</h3>
+                  <p class="text-[11px] text-slate-400">Сводный индекс риска • факторы • алерты • динамика 24 ч</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                Для метеозависимых
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+              <div class="lg:col-span-3 flex flex-col items-center justify-center text-center">
+                <p class="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Индекс риска</p>
+                <div class="relative w-36 h-36 flex items-center justify-center">
+                  <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r="48" stroke="rgba(255,255,255,0.08)" stroke-width="10" fill="none" stroke-linecap="round" />
+                    <circle id="meteoCircle" cx="60" cy="60" r="48" stroke="#34d399" stroke-width="10" fill="none" stroke-dasharray="0 302" stroke-linecap="round" class="drop-shadow-[0_0_10px_rgba(52,211,153,0.7)]" />
+                  </svg>
+                  <div class="absolute text-center">
+                    <p id="meteoValue" class="text-4xl font-bold text-emerald-300 leading-none">0</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">из 10</p>
+                  </div>
+                </div>
+                <p id="meteoLabel" class="text-sm font-semibold text-emerald-300 mt-2">Низкий</p>
+                <p id="meteoTip" class="text-[10px] text-slate-400 mt-1">—</p>
+              </div>
+
+              <div class="lg:col-span-5 flex flex-col gap-2 min-w-0">
+                <p class="text-[10px] text-slate-400 uppercase tracking-wider">Активные факторы</p>
+                <div id="meteoFactors" class="space-y-1.5 text-[11px] min-h-[70px]"></div>
+
+                <p class="text-[10px] text-slate-400 uppercase tracking-wider mt-2">Оповещения</p>
+                <div id="meteoAlerts" class="space-y-1.5"></div>
+              </div>
+
+              <div class="lg:col-span-4 flex flex-col gap-2">
+                <p class="text-[10px] text-slate-400 uppercase tracking-wider">Динамика за 24 часа</p>
+
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="rounded-xl bg-white/5 p-2">
+                    <p class="text-[9px] text-slate-400">Δ давления</p>
+                    <p id="deltaPressure24" class="text-sm font-bold text-cyan-300">—</p>
+                  </div>
+                  <div class="rounded-xl bg-white/5 p-2">
+                    <p class="text-[9px] text-slate-400">Δ температуры</p>
+                    <p id="deltaTemp24" class="text-sm font-bold text-amber-300">—</p>
+                  </div>
+                  <div class="rounded-xl bg-white/5 p-2">
+                    <p class="text-[9px] text-slate-400">Отклонение от нормы</p>
+                    <p id="pressureDeviation" class="text-sm font-bold text-purple-300">—</p>
+                  </div>
+                  <div class="rounded-xl bg-white/5 p-2">
+                    <p class="text-[9px] text-slate-400">Сдвиг ветра 12ч</p>
+                    <p id="windShift12" class="text-sm font-bold text-sky-300">—</p>
+                  </div>
+                </div>
+
+                <div class="rounded-xl bg-white/5 p-2">
+                  <p class="text-[9px] text-slate-400 mb-1">Давление, 24 часа (гПа)</p>
+                  <svg id="pressureSpark" viewBox="0 0 300 60" class="w-full h-16" preserveAspectRatio="none"></svg>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- NEW: EXTENDED SECTION -->
           <div id="extendedSection" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
-            <!-- POLLEN -->
             <div class="glass rounded-3xl p-4 bg-gradient-to-br from-rose-950/40 to-slate-900/70 border-rose-500/20">
               <div class="flex items-center gap-2.5 mb-3">
                 <div class="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center">
@@ -596,7 +664,6 @@
               <div id="pollenList" class="space-y-2"></div>
             </div>
 
-            <!-- ENVIRONMENT -->
             <div class="glass rounded-3xl p-4 bg-gradient-to-br from-indigo-950/40 to-slate-900/70 border-indigo-500/20">
               <div class="flex items-center gap-2.5 mb-3">
                 <div class="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
@@ -610,7 +677,6 @@
               <div id="envGrid" class="grid grid-cols-2 gap-2 text-[11px]"></div>
             </div>
 
-            <!-- COMFORT -->
             <div class="glass rounded-3xl p-4 bg-gradient-to-br from-teal-950/40 to-slate-900/70 border-teal-500/20">
               <div class="flex items-center gap-2.5 mb-3">
                 <div class="w-9 h-9 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center">
@@ -718,22 +784,22 @@
       return '🌘 Старый серп';
     }
 
-    // ================= CALCULATED INDICES =================
+    // ================= CALC INDICES =================
     function calcHumidex(T, RH) {
       const e = 6.112 * Math.pow(10, (7.5 * T) / (237.7 + T)) * RH / 100;
-      return T + (5/9) * (e - 10);
+      return T + (5 / 9) * (e - 10);
     }
     function calcHeatIndex(T, RH) {
       if (T < 27 || RH < 40) return null;
-      const Tf = T * 9/5 + 32;
-      const HI = -42.379 + 2.04901523*Tf + 10.14333127*RH - 0.22475541*Tf*RH
-        - 0.00683783*Tf*Tf - 0.05481717*RH*RH + 0.00122874*Tf*Tf*RH
-        + 0.00085282*Tf*RH*RH - 0.00000199*Tf*Tf*RH*RH;
-      return (HI - 32) * 5/9;
+      const Tf = T * 9 / 5 + 32;
+      const HI = -42.379 + 2.04901523 * Tf + 10.14333127 * RH - 0.22475541 * Tf * RH
+        - 0.00683783 * Tf * Tf - 0.05481717 * RH * RH + 0.00122874 * Tf * Tf * RH
+        + 0.00085282 * Tf * RH * RH - 0.00000199 * Tf * Tf * RH * RH;
+      return (HI - 32) * 5 / 9;
     }
     function calcWindChill(T, V) {
       if (T > 10 || V < 4.8) return null;
-      return 13.12 + 0.6215*T - 11.37*Math.pow(V, 0.16) + 0.3965*T*Math.pow(V, 0.16);
+      return 13.12 + 0.6215 * T - 11.37 * Math.pow(V, 0.16) + 0.3965 * T * Math.pow(V, 0.16);
     }
     function calcWetBulb(T, RH) {
       return T * Math.atan(0.151977 * Math.sqrt(RH + 8.313659))
@@ -821,11 +887,12 @@
       refreshIcon.classList.add('spin');
 
       try {
+        // FIX: убран dew_point_2m из current (берём из hourly), убран fire_weather_index из daily (прокси)
         const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-          `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,dew_point_2m` +
-          `&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index,is_day,visibility,pressure_msl,cape,lifted_index,shortwave_radiation,cloud_cover,dew_point_2m` +
-          `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,precipitation_hours,sunshine_duration,fire_weather_index` +
-          `&timezone=auto&forecast_days=7`;
+          `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility` +
+          `&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,is_day,visibility,pressure_msl,cape,lifted_index,shortwave_radiation,cloud_cover,dew_point_2m` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,precipitation_hours,sunshine_duration` +
+          `&timezone=auto&forecast_days=7&past_days=1`;
 
         const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
           `&current=pm10,pm2_5,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide,european_aqi,us_aqi,aerosol_optical_depth,dust,uv_index_clear_sky,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen` +
@@ -845,8 +912,17 @@
         const mRes = results[3].status === 'fulfilled' ? results[3].value : null;
         const kRes = results[4].status === 'fulfilled' ? results[4].value : null;
 
+        // Диагностика в консоль
+        if (wRes && !wRes.ok) {
+          try { console.error('Forecast API error:', await wRes.clone().json()); } catch (e) {}
+        }
+        if (aRes && !aRes.ok) {
+          try { console.error('Air API error:', await aRes.clone().json()); } catch (e) {}
+        }
+
         state.weather = wRes && wRes.ok ? await wRes.json() : null;
         state.air = aRes && aRes.ok ? await aRes.json() : null;
+
         state.flood = null;
         if (fRes && fRes.ok) {
           try {
@@ -854,6 +930,7 @@
             if (fd && !fd.error && fd.daily?.river_discharge) state.flood = fd;
           } catch (e) {}
         }
+
         state.marine = null;
         if (mRes && mRes.ok) {
           try {
@@ -861,6 +938,7 @@
             if (md && !md.error && md.current && md.current.wave_height != null) state.marine = md;
           } catch (e) {}
         }
+
         state.kp = null;
         if (kRes && kRes.ok) {
           try {
@@ -885,19 +963,44 @@
       }
     }
 
+    // ================= DAILY SHIFT (past_days=1 => skip yesterday) =================
+    function getDaily() {
+      const d = state.weather?.daily;
+      if (!d) return null;
+      const off = d.time.length > 7 ? 1 : 0;
+      const sh = (arr) => arr ? arr.slice(off) : arr;
+      return {
+        time: d.time.slice(off),
+        weather_code: d.weather_code.slice(off),
+        temperature_2m_max: d.temperature_2m_max.slice(off),
+        temperature_2m_min: d.temperature_2m_min.slice(off),
+        apparent_temperature_min: sh(d.apparent_temperature_min),
+        apparent_temperature_max: sh(d.apparent_temperature_max),
+        sunrise: d.sunrise.slice(off),
+        sunset: d.sunset.slice(off),
+        daylight_duration: d.daylight_duration.slice(off),
+        uv_index_max: d.uv_index_max.slice(off),
+        precipitation_sum: d.precipitation_sum.slice(off),
+        precipitation_probability_max: d.precipitation_probability_max.slice(off),
+        wind_gusts_10m_max: sh(d.wind_gusts_10m_max),
+        wind_direction_10m_dominant: sh(d.wind_direction_10m_dominant),
+        precipitation_hours: sh(d.precipitation_hours),
+        sunshine_duration: sh(d.sunshine_duration)
+      };
+    }
+
     // ================= RENDER =================
     function renderAll() {
       const w = state.weather;
       const a = state.air;
       if (!w) return;
       const cur = w.current;
-      const daily = w.daily;
+      const daily = getDaily();
+      if (!daily) return;
       const info = weatherInfo(cur.weather_code, cur.is_day);
 
-      // Location & Date
       document.getElementById('locCity').textContent = state.country ? `${state.city}, ${state.country}` : state.city;
-      const todayDate = new Date();
-      document.getElementById('locDate').textContent = todayDate.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+      document.getElementById('locDate').textContent = new Date().toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
 
       // Hero
       document.getElementById('heroTemp').textContent = fmtTemp(cur.temperature_2m);
@@ -910,7 +1013,7 @@
       const mainHero = document.getElementById('mainHero');
       mainHero.className = `glass rounded-3xl overflow-hidden relative min-h-[340px] flex flex-col justify-between p-4 room-bg ${info.theme}`;
 
-      // ===== AQI =====
+      // AQI
       const euAqi = a?.current?.european_aqi ?? 0;
       const usAqi = a?.current?.us_aqi ?? null;
       const pm25Val = a?.current?.pm2_5 ?? 0;
@@ -940,8 +1043,11 @@
       document.getElementById('pm10').textContent = `${pm10Val.toFixed(0)} / ${o3Val.toFixed(0)} µg/m³`;
       document.getElementById('usAqi').textContent = `US AQI ${usAqi != null ? Math.round(usAqi) : '—'}`;
       document.getElementById('aod').textContent = `AOD ${aodVal != null ? aodVal.toFixed(2) : '—'}`;
+
+      const idxNowUv = w.hourly.time.findIndex(t => t.slice(0, 13) >= cur.time.slice(0, 13));
+      const uvCurIdx = idxNowUv >= 0 ? w.hourly.uv_index?.[idxNowUv] : null;
       document.getElementById('uvCompare').textContent =
-        `${uvClear != null ? uvClear.toFixed(1) : '—'} / ${uvClear != null ? uvClear.toFixed(1) : '—'}`;
+        `${uvCurIdx != null ? uvCurIdx.toFixed(1) : '—'} / ${uvClear != null ? uvClear.toFixed(1) : '—'}`;
 
       document.getElementById('no2').textContent = no2Val != null ? `${Math.round(no2Val)}` : '—';
       document.getElementById('so2').textContent = so2Val != null ? `${Math.round(so2Val)}` : '—';
@@ -953,7 +1059,7 @@
       aqCircle.setAttribute('stroke', aqColor);
       aqCircle.setAttribute('stroke-dasharray', `${pct} 302`);
 
-      // ===== TEMPERATURE GAUGE =====
+      // Temperature
       const tCur = cur.temperature_2m;
       const tMin = daily.temperature_2m_min[0];
       const tMax = daily.temperature_2m_max[0];
@@ -976,14 +1082,16 @@
       const frac = Math.min(1, Math.max(0, (tCur - tMin) / span));
       document.getElementById('tempArc').setAttribute('stroke-dasharray', `${Math.round(45 + frac * 145)} 190`);
 
-      const Td = cur.dew_point_2m ?? (tCur - (100 - cur.relative_humidity_2m) / 5);
+      // FIX: точка росы теперь из hourly (в current её больше нет)
+      const idxDew = w.hourly.time.findIndex(t => t.slice(0, 13) >= cur.time.slice(0, 13));
+      const dewH = idxDew >= 0 ? w.hourly.dew_point_2m?.[idxDew] : null;
+      const Td = dewH != null ? dewH : (tCur - (100 - cur.relative_humidity_2m) / 5);
       document.getElementById('dewPoint').textContent = fmtTemp(Td);
       document.getElementById('dewComfort').textContent = `(${dewComfortText(tCur, Td)})`;
       if (feelsMin != null && feelsMax != null) {
         document.getElementById('apparentRange').textContent = `Ощущ. ${fmtTemp(feelsMin)}…${fmtTemp(feelsMax)}`;
       }
 
-      // Humidity trend (3h)
       try {
         const nowIso = cur.time.slice(0, 13);
         let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
@@ -999,20 +1107,19 @@
         }
       } catch (e) {}
 
-      // ===== PRESSURE =====
+      // Pressure
       const pNow = cur.pressure_msl ?? cur.surface_pressure ?? 1013.25;
       const mmhg = Math.round(pNow * 0.750064);
 
-      let trendArrow = '→', trendColor = 'text-slate-400';
-      let trendNote = 'стабильно';
+      let trendArrow = '→', trendColor = 'text-slate-400', trendNote = 'стабильно';
       try {
         const nowIso = cur.time.slice(0, 13);
         let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
         if (idxNow < 0) idxNow = 0;
         const idx3h = Math.max(0, idxNow - 3);
-        const hourlyP = w.hourly.pressure_msl;
-        if (hourlyP && hourlyP[idx3h] != null) {
-          const diff = pNow - hourlyP[idx3h];
+        const hp = w.hourly.pressure_msl;
+        if (hp && hp[idx3h] != null) {
+          const diff = pNow - hp[idx3h];
           if (diff > 1) { trendArrow = '↑'; trendColor = 'text-orange-400'; trendNote = 'растёт — к ясной'; }
           else if (diff < -1) { trendArrow = '↓'; trendColor = 'text-sky-400'; trendNote = 'падает — к дождю'; }
           if (diff < -5) trendNote = 'резкое падение — гроза';
@@ -1078,6 +1185,7 @@
       renderPollen();
       renderEnvironment();
       renderComfort();
+      renderMeteo();
     }
 
     function renderAdvice(t, feels, rainProb, wind, uv) {
@@ -1125,14 +1233,14 @@
             ${cloudH != null ? `<span class="text-[9px] text-slate-400">☁ ${Math.round(cloudH)}%</span>` : ''}
             ${pressH != null ? `<span class="text-[9px] text-cyan-300">${Math.round(pressH)} гПа</span>` : ''}
             ${uv >= 3 ? `<span class="text-[9px] text-amber-300">УФ ${uv.toFixed(1)}</span>` : ''}
-          </div>
-        `);
+          </div>`);
       }
       list.innerHTML = chunk.join('');
     }
 
     function renderForecastStrip() {
-      const d = state.weather.daily;
+      const d = getDaily();
+      if (!d) return;
       const strip = document.getElementById('forecastStrip');
       strip.innerHTML = d.time.map((dateStr, idx) => {
         const dt = new Date(dateStr);
@@ -1152,7 +1260,7 @@
 
     function setChartMode(mode) {
       state.chartMode = mode;
-      ['day','hour','rain'].forEach(m => {
+      ['day', 'hour', 'rain'].forEach(m => {
         const btn = document.getElementById('chartBtn' + m[0].toUpperCase() + m.slice(1));
         if (!btn) return;
         btn.className = m === mode
@@ -1164,7 +1272,8 @@
 
     function renderChart() {
       const w = state.weather;
-      if (!w) return;
+      const d = getDaily();
+      if (!w || !d) return;
       const barsEl = document.getElementById('chartBars');
       const headline = document.getElementById('chartHeadline');
       const subline = document.getElementById('chartSubline');
@@ -1172,26 +1281,26 @@
       let labels = [], values = [], unitLabel = '', highlightIdx = 0;
 
       if (state.chartMode === 'day') {
-        labels = w.daily.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
-        values = w.daily.temperature_2m_max.map(v => state.unit === 'F' ? (v * 9/5 + 32) : v);
+        labels = d.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
+        values = d.temperature_2m_max.map(v => state.unit === 'F' ? (v * 9 / 5 + 32) : v);
         unitLabel = `°${state.unit}`;
         highlightIdx = values.indexOf(Math.max(...values));
-        headline.textContent = fmtTemp(w.daily.temperature_2m_max[0]);
-        subline.textContent = `Мин ${fmtTemp(w.daily.temperature_2m_min[0])} • Осадки ${Math.round(w.daily.precipitation_probability_max[0] ?? 0)}%`;
+        headline.textContent = fmtTemp(d.temperature_2m_max[0]);
+        subline.textContent = `Мин ${fmtTemp(d.temperature_2m_min[0])} • Осадки ${Math.round(d.precipitation_probability_max[0] ?? 0)}%`;
       } else if (state.chartMode === 'hour') {
         const nowIso = w.current.time.slice(0, 13);
         let startIdx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
         if (startIdx < 0) startIdx = 0;
         const slice = w.hourly.time.slice(startIdx, startIdx + 12);
         labels = slice.map(t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit' }));
-        values = w.hourly.temperature_2m.slice(startIdx, startIdx + 12).map(v => state.unit === 'F' ? (v * 9/5 + 32) : v);
+        values = w.hourly.temperature_2m.slice(startIdx, startIdx + 12).map(v => state.unit === 'F' ? (v * 9 / 5 + 32) : v);
         unitLabel = `°${state.unit}`;
         highlightIdx = values.indexOf(Math.max(...values));
         headline.textContent = fmtTemp(w.current.temperature_2m);
         subline.textContent = 'Прогноз на 12 часов вперёд';
       } else {
-        labels = w.daily.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
-        values = w.daily.precipitation_probability_max.map(v => v ?? 0);
+        labels = d.time.map((t, i) => i === 0 ? 'Сегодня' : new Date(t).toLocaleDateString('ru-RU', { weekday: 'short' }));
+        values = d.precipitation_probability_max.map(v => v ?? 0);
         unitLabel = '%';
         highlightIdx = values.indexOf(Math.max(...values));
         headline.textContent = `${Math.round(values[0] ?? 0)}%`;
@@ -1233,8 +1342,7 @@
 
       const code = w.hourly.weather_code[idx];
       const inf = weatherInfo(code, w.hourly.is_day?.[idx] ?? 1);
-      const hubIcon = document.getElementById('hubIcon');
-      hubIcon.className = `fa-solid ${inf.icon} text-2xl ${inf.color}`;
+      document.getElementById('hubIcon').className = `fa-solid ${inf.icon} text-2xl ${inf.color}`;
       document.getElementById('nodeUv').textContent = `УФ ${Math.round(w.hourly.uv_index?.[idx] ?? 0)}`;
       document.getElementById('nodeRain').textContent = `${Math.round(w.hourly.precipitation_probability?.[idx] ?? 0)}%`;
       document.getElementById('nodeWind').textContent = `${Math.round(w.hourly.wind_speed_10m?.[idx] ?? 0)}`;
@@ -1295,12 +1403,10 @@
       const w = state.weather;
       if (!w) return;
       const cur = w.current;
-      const daily = w.daily;
       const nowIso = cur.time.slice(0, 13);
       let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
       if (idxNow < 0) idxNow = 0;
 
-      // Kp
       const kp = state.kp;
       let kpText = '—', kpClass = 'text-slate-300';
       if (kp != null) {
@@ -1311,7 +1417,6 @@
         else kpClass = 'text-red-400';
       }
 
-      // CAPE
       const cape = w.hourly.cape?.[idxNow];
       let capeText = '—', capeClass = 'text-slate-300';
       if (cape != null) {
@@ -1322,7 +1427,6 @@
         else capeClass = 'text-red-400';
       }
 
-      // Lifted index
       const li = w.hourly.lifted_index?.[idxNow];
       let liText = '—', liClass = 'text-slate-300';
       if (li != null) {
@@ -1333,32 +1437,33 @@
         else liClass = 'text-red-400';
       }
 
-      // Fire Weather
-      const fire = daily.fire_weather_index?.[0];
-      const fireText = fire != null ? fire.toFixed(1) : '—';
+      // FIX: прокси пожарной опасности (fire_weather_index убран из API)
+      const fT = cur.temperature_2m, fRH = cur.relative_humidity_2m, fV = cur.wind_speed_10m;
+      let fireProxy = 0;
+      if (fT > 25) fireProxy += 1;
+      if (fT > 30) fireProxy += 1;
+      if (fRH < 40) fireProxy += 1;
+      if (fRH < 25) fireProxy += 1;
+      if (fV > 15) fireProxy += 1;
+      if (fV > 30) fireProxy += 1;
+      const fireText = fireProxy.toFixed(0);
       let fireClass = 'text-emerald-300';
-      if (fire != null) {
-        if (fire > 5) fireClass = 'text-amber-300';
-        if (fire > 15) fireClass = 'text-orange-400';
-        if (fire > 30) fireClass = 'text-red-400';
-      }
+      if (fireProxy >= 3) fireClass = 'text-amber-300';
+      if (fireProxy >= 4) fireClass = 'text-orange-400';
+      if (fireProxy >= 5) fireClass = 'text-red-400';
 
-      // AOD
       const aod = state.air?.current?.aerosol_optical_depth;
       const aodText = aod != null ? aod.toFixed(2) : '—';
       let aodClass = 'text-emerald-300';
       if (aod != null && aod > 0.3) aodClass = 'text-amber-300';
       if (aod != null && aod > 0.6) aodClass = 'text-orange-400';
 
-      // Flood
       const flood = state.flood?.daily?.river_discharge?.[0];
       const floodText = flood != null ? `${flood.toFixed(1)} m³/s` : '—';
 
-      // Marine
       const marine = state.marine?.current;
       const waveText = marine?.wave_height != null ? `${marine.wave_height.toFixed(1)} м` : '—';
       const waterTemp = marine?.sea_surface_temperature != null ? fmtTemp(marine.sea_surface_temperature) : '—';
-      const wavePeriod = marine?.wave_period != null ? marine.wave_period.toFixed(0) + ' с' : '—';
 
       document.getElementById('envGrid').innerHTML = `
         <div class="rounded-xl bg-white/5 p-2">
@@ -1374,7 +1479,7 @@
           <p class="text-sm font-bold ${liClass}">${liText}</p>
         </div>
         <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Пожар. индекс</p>
+          <p class="text-[9px] text-slate-400">Пожар. риск (0–6)</p>
           <p class="text-sm font-bold ${fireClass}">${fireText}</p>
         </div>
         <div class="rounded-xl bg-white/5 p-2">
@@ -1409,15 +1514,15 @@
       const heat = calcHeatIndex(T, RH);
       const chill = calcWindChill(T, V);
       const wetBulb = calcWetBulb(T, RH);
-      const Td = cur.dew_point_2m ?? (T - (100 - RH) / 5);
-      const dewC = dewComfortText(T, Td);
 
       const nowIso = cur.time.slice(0, 13);
       let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
       if (idxNow < 0) idxNow = 0;
+      const dewH = w.hourly.dew_point_2m?.[idxNow];
+      const Td = dewH != null ? dewH : (T - (100 - RH) / 5);
+      const dewC = dewComfortText(T, Td);
       const aqiNow = state.air?.current?.european_aqi ?? 0;
 
-      // Ventilation window
       let ventStart = null, ventEnd = null;
       for (let i = idxNow; i < Math.min(idxNow + 12, w.hourly.time.length); i++) {
         const hRH = w.hourly.relative_humidity_2m?.[i] ?? 100;
@@ -1433,7 +1538,6 @@
         ventText = `${s}–${e}`;
       }
 
-      // Best jogging window
       let jogStart = null, jogEnd = null;
       for (let i = idxNow; i < Math.min(idxNow + 12, w.hourly.time.length); i++) {
         const hUV = w.hourly.uv_index?.[i] ?? 10;
@@ -1480,6 +1584,176 @@
           <p class="text-sm font-bold text-lime-300">${jogText}</p>
         </div>
       `;
+    }
+
+    // ================= METEOSENSITIVE BLOCK =================
+    function renderMeteo() {
+      const w = state.weather;
+      if (!w) return;
+      const cur = w.current;
+      const nowIso = cur.time.slice(0, 13);
+      let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+      if (idxNow < 0) idxNow = 0;
+
+      const idx3h = Math.max(0, idxNow - 3);
+      const idx12h = Math.max(0, idxNow - 12);
+      const idx24h = Math.max(0, idxNow - 24);
+
+      const pHourly = w.hourly.pressure_msl || [];
+      const tHourly = w.hourly.temperature_2m || [];
+      const rhHourly = w.hourly.relative_humidity_2m || [];
+      const wdHourly = w.hourly.wind_direction_10m || [];
+
+      const pNow = cur.pressure_msl ?? 1013;
+      const tNow = cur.temperature_2m;
+      const rhNow = cur.relative_humidity_2m;
+      const wdNow = cur.wind_direction_10m ?? 0;
+
+      const p3 = pHourly[idx3h];
+      const p24 = pHourly[idx24h];
+      const t24 = tHourly[idx24h];
+      const rh3 = rhHourly[idx3h];
+      const wd12 = wdHourly[idx12h];
+
+      const dP3 = p3 != null ? pNow - p3 : null;
+      const dP24 = p24 != null ? pNow - p24 : null;
+      const dT24 = t24 != null ? tNow - t24 : null;
+      const dRH3 = rh3 != null ? rhNow - rh3 : null;
+      const wShift = (wd12 != null && wdNow != null) ? Math.abs(((wdNow - wd12 + 540) % 360) - 180) : null;
+
+      // Risk index
+      let risk = 0;
+      const factors = [];
+      const alerts = [];
+
+      if (dP3 != null) {
+        const a = Math.abs(dP3);
+        if (a > 5) { risk += 3; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
+        else if (a > 3) { risk += 2; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
+        else if (a > 1) { risk += 1; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
+      }
+
+      const kp = state.kp;
+      if (kp != null) {
+        if (kp >= 5) { risk += 2; factors.push({ icon: 'fa-magnet', color: 'text-purple-400', text: `Kp ${kp.toFixed(1)} — геомагнитное возмущение` }); }
+        else if (kp >= 4) { risk += 1; factors.push({ icon: 'fa-magnet', color: 'text-purple-400', text: `Kp ${kp.toFixed(1)} — слабое возмущение` }); }
+      }
+
+      if (dRH3 != null) {
+        if (dRH3 > 15) { risk += 2; factors.push({ icon: 'fa-droplet', color: 'text-sky-400', text: `Влажность +${dRH3.toFixed(0)}% / 3 ч` }); }
+        else if (dRH3 > 8) { risk += 1; factors.push({ icon: 'fa-droplet', color: 'text-sky-400', text: `Влажность +${dRH3.toFixed(0)}% / 3 ч` }); }
+      }
+
+      if (dT24 != null) {
+        const a = Math.abs(dT24);
+        if (a > 8) { risk += 2; factors.push({ icon: 'fa-temperature-half', color: 'text-amber-400', text: `Перепад T ${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}° за 24 ч` }); }
+        else if (a > 5) { risk += 1; factors.push({ icon: 'fa-temperature-half', color: 'text-amber-400', text: `Перепад T ${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}° за 24 ч` }); }
+      }
+
+      if (wShift != null && wShift >= 90) {
+        risk += 1;
+        factors.push({ icon: 'fa-compass', color: 'text-teal-400', text: `Сдвиг ветра ${Math.round(wShift)}° за 12 ч (${degToCompass(wd12)} → ${degToCompass(wdNow)})` });
+      }
+
+      risk = Math.min(10, risk);
+
+      // Alerts
+      if (kp != null && kp >= 5) alerts.push({ icon: 'fa-magnet', text: `Магнитная буря Kp ${kp.toFixed(1)}`, level: 'red' });
+      else if (kp != null && kp >= 4) alerts.push({ icon: 'fa-magnet', text: `Геомагнитное возмущение Kp ${kp.toFixed(1)}`, level: 'amber' });
+
+      if (dP3 != null && dP3 < -5) alerts.push({ icon: 'fa-arrow-trend-down', text: `Резкое падение давления ${dP3.toFixed(1)} гПа / 3 ч`, level: 'red' });
+      else if (dP3 != null && dP3 > 5) alerts.push({ icon: 'fa-arrow-trend-up', text: `Резкий рост давления +${dP3.toFixed(1)} гПа / 3 ч`, level: 'amber' });
+
+      if (dT24 != null && Math.abs(dT24) > 8) alerts.push({ icon: dT24 < 0 ? 'fa-temperature-arrow-down' : 'fa-temperature-arrow-up', text: `${dT24 < 0 ? 'Похолодание' : 'Потепление'} ${Math.abs(dT24).toFixed(1)}° за 24 ч`, level: dT24 < 0 ? 'sky' : 'amber' });
+
+      if (dRH3 != null && dRH3 > 15) alerts.push({ icon: 'fa-droplet', text: `Влажность +${dRH3.toFixed(0)}% за 3 ч`, level: 'sky' });
+
+      if (wShift != null && wShift >= 90) alerts.push({ icon: 'fa-compass', text: `Смена ветра ${degToCompass(wd12)} → ${degToCompass(wdNow)}`, level: 'amber' });
+
+      const pDev = pNow - 1013;
+      if (Math.abs(pDev) > 15) alerts.push({ icon: 'fa-gauge-high', text: `Давление далеко от нормы (${pDev > 0 ? '+' : ''}${pDev.toFixed(0)} гПа)`, level: pDev < 0 ? 'sky' : 'amber' });
+
+      // Label
+      let label, color, textClass, tip;
+      if (risk <= 2) { label = 'Низкий'; color = '#34d399'; textClass = 'text-emerald-300'; tip = 'Спокойный фон — хороший день для активности'; }
+      else if (risk <= 5) { label = 'Умеренный'; color = '#facc15'; textClass = 'text-amber-300'; tip = 'Следите за самочувствием, пейте воду'; }
+      else if (risk <= 8) { label = 'Высокий'; color = '#fb923c'; textClass = 'text-orange-400'; tip = 'Возможны головные боли — избегайте нагрузок'; }
+      else { label = 'Очень высокий'; color = '#f87171'; textClass = 'text-red-400'; tip = 'Оставайтесь дома, следите за давлением'; }
+
+      document.getElementById('meteoValue').textContent = risk;
+      document.getElementById('meteoValue').className = `text-4xl font-bold leading-none ${textClass}`;
+      document.getElementById('meteoLabel').textContent = label;
+      document.getElementById('meteoLabel').className = `text-sm font-semibold mt-2 ${textClass}`;
+      document.getElementById('meteoTip').textContent = tip;
+
+      const circle = document.getElementById('meteoCircle');
+      circle.setAttribute('stroke', color);
+      circle.setAttribute('stroke-dasharray', `${(risk / 10) * 302} 302`);
+
+      const factorEl = document.getElementById('meteoFactors');
+      if (factors.length === 0) {
+        factorEl.innerHTML = `<p class="text-slate-400 text-[11px]">Значимых факторов нет — фон спокойный</p>`;
+      } else {
+        factorEl.innerHTML = factors.map(f => `
+          <div class="flex items-start gap-2">
+            <i class="fa-solid ${f.icon} ${f.color} text-[11px] mt-0.5"></i>
+            <span class="text-slate-200">${f.text}</span>
+          </div>`).join('');
+      }
+
+      const alertsEl = document.getElementById('meteoAlerts');
+      const colorMap = {
+        red: 'bg-red-500/15 border-red-500/40 text-red-300',
+        amber: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+        sky: 'bg-sky-500/15 border-sky-500/40 text-sky-300',
+        purple: 'bg-purple-500/15 border-purple-500/40 text-purple-300'
+      };
+      if (alerts.length === 0) {
+        alertsEl.innerHTML = `<p class="text-[11px] text-emerald-300">✓ Опасных метео-явлений нет</p>`;
+      } else {
+        alertsEl.innerHTML = alerts.map(a => `
+          <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 ${colorMap[a.level]}">
+            <i class="fa-solid ${a.icon} text-[10px]"></i>
+            <span>${a.text}</span>
+          </div>`).join('');
+      }
+
+      document.getElementById('deltaPressure24').textContent = dP24 != null ? `${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)} гПа` : '—';
+      document.getElementById('deltaTemp24').textContent = dT24 != null ? `${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°` : '—';
+      document.getElementById('pressureDeviation').textContent = `${pDev > 0 ? '+' : ''}${pDev.toFixed(0)} гПа`;
+      document.getElementById('windShift12').textContent = wShift != null ? `${Math.round(wShift)}°` : '—';
+
+      // Sparkline
+      const spark = document.getElementById('pressureSpark');
+      const from = Math.max(0, idxNow - 12);
+      const to = Math.min(pHourly.length, idxNow + 13);
+      const slice = [];
+      for (let i = from; i < to; i++) if (pHourly[i] != null) slice.push(pHourly[i]);
+
+      if (slice.length > 1) {
+        const minP = Math.min(...slice), maxP = Math.max(...slice);
+        const rangeP = Math.max(1, maxP - minP);
+        const W = 300, H = 60, pad = 4;
+        const stepX = (W - pad * 2) / (slice.length - 1);
+        const pts = slice.map((v, i) => {
+          const x = pad + i * stepX;
+          const y = pad + (1 - (v - minP) / rangeP) * (H - pad * 2);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        const fillPts = `${pad},${H} ${pts} ${W - pad},${H}`;
+        spark.innerHTML = `
+          <defs>
+            <linearGradient id="pGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <polygon points="${fillPts}" fill="url(#pGrad)" />
+          <polyline points="${pts}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        `;
+      } else {
+        spark.innerHTML = '';
+      }
     }
 
     // ================= INIT =================
