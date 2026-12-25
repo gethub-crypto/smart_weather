@@ -2,8 +2,12 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NexHome Weather — Smart Living, Simplified</title>
+
+  <!-- Telegram WebApp SDK — ОБЯЗАТЕЛЬНО до ваших скриптов -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
@@ -34,10 +38,8 @@
       app, db, auth,
       ready: false,
       uid: null,
-      // weather snapshot
       saveWeather: null,
       saveHistory: null,
-      // analytics
       flushEvents: null,
       bumpAggregates: null,
       bumpUserDaily: null,
@@ -69,7 +71,6 @@
         api.uid   = user.uid;
         api.ready = true;
 
-        // ---------- weather snapshot ----------
         api.saveWeather = async (payload) => {
           const path = `weather/${user.uid}/latest`;
           await set(ref(db, path), { ...payload, savedAt: Date.now() });
@@ -81,7 +82,6 @@
           return path;
         };
 
-        // ---------- analytics ----------
         api.flushEvents = async (uid, events) => {
           if (!events?.length) return [];
           const updates = {};
@@ -152,6 +152,7 @@
       --orange-glow: rgba(249, 115, 22, 0.45);
     }
     * { box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+    html, body { padding-bottom: env(safe-area-inset-bottom, 0); }
     body {
       background-color: var(--bg-main);
       color: #f8fafc;
@@ -299,7 +300,6 @@
         </div>
 
         <div class="flex items-center gap-3">
-          <!-- Firebase DB Status Badge -->
           <div id="fbBadge"
                class="glass rounded-2xl px-3 py-2 flex items-center gap-2 text-[11px] whitespace-nowrap transition-colors"
                title="Статус Firebase Realtime Database">
@@ -315,7 +315,7 @@
               <i class="fa-solid fa-user-astronaut"></i>
             </div>
             <div class="hidden sm:block text-left leading-tight">
-              <p class="text-sm font-semibold">Simon Holloway</p>
+              <p id="userName" class="text-sm font-semibold">Simon Holloway</p>
               <p class="text-[11px] text-slate-400">Home Owner</p>
             </div>
           </div>
@@ -601,7 +601,7 @@
                    class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
                   <i class="fa-solid fa-satellite-dish text-slate-400"></i> Радар
                 </a>
-                <button onclick="Analytics.track('fullscreen_enter'); document.documentElement.requestFullscreen?.()" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
+                <button onclick="enterFullscreen()" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
                   Full Screen <i class="fa-solid fa-expand text-[11px]"></i>
                 </button>
               </div>
@@ -794,7 +794,7 @@
             </div>
           </div>
 
-          <!-- NEW: EXTENDED SECTION -->
+          <!-- EXTENDED SECTION -->
           <div id="extendedSection" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
             <div class="glass rounded-3xl p-4 bg-gradient-to-br from-rose-950/40 to-slate-900/70 border-rose-500/20">
@@ -873,6 +873,84 @@
       chartMode: 'day',
       previewHourIndex: 0
     };
+
+    // ================= TELEGRAM WEBAPP INIT =================
+    const TelegramWebApp = (() => {
+      const tg = window.Telegram?.WebApp || null;
+      let startParam = null;
+      let ready = false;
+
+      function init() {
+        if (!tg) {
+          console.log('[TG] SDK не обнаружен — обычный браузер');
+          return;
+        }
+        try {
+          tg.ready();
+          tg.expand();
+          // Верхняя/нижняя панели в цвет темы
+          try { tg.setHeaderColor('#0b0f17'); } catch {}
+          try { tg.setBackgroundColor('#0b0f17'); } catch {}
+
+          // Отключаем вертикальный свайп для закрытия (по желанию)
+          try { tg.disableVerticalSwipes?.(); } catch {}
+
+          startParam = tg.initDataUnsafe?.start_param
+                    || new URLSearchParams(location.search).get('tgWebAppStartParam')
+                    || null;
+
+          if (startParam) console.log('[TG] start_param:', startParam);
+
+          // Имя пользователя из Telegram, если доступно
+          const u = tg.initDataUnsafe?.user;
+          if (u) {
+            const nameEl = document.getElementById('userName');
+            if (nameEl) {
+              const display = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || 'Гость';
+              nameEl.textContent = display;
+            }
+          }
+
+          ready = true;
+          window.dispatchEvent(new CustomEvent('telegram-ready', { detail: { startParam } }));
+        } catch (e) {
+          console.warn('[TG] init error', e);
+        }
+      }
+
+      function handleStartParam(sp) {
+        if (!sp) return;
+        try {
+          // формат: "city:Лондон"  или "ref:12345"
+          const [key, ...rest] = sp.split(':');
+          const val = rest.join(':');
+          if (key === 'city' && val) {
+            searchInput.value = val;
+            fetchGeocode(val);
+          }
+        } catch (e) {
+          console.warn('[TG] start_param parse', e);
+        }
+      }
+
+      return {
+        init,
+        handleStartParam,
+        get isTelegram() { return !!tg; },
+        get ready() { return ready; },
+        get startParam() { return startParam; },
+        tg
+      };
+    })();
+
+    function enterFullscreen() {
+      Analytics.track('fullscreen_enter');
+      const tg = window.Telegram?.WebApp;
+      if (tg && typeof tg.requestFullscreen === 'function') {
+        try { tg.requestFullscreen(); return; } catch {}
+      }
+      document.documentElement.requestFullscreen?.();
+    }
 
     // ================= FIREBASE STATE (UI) =================
     const fb = {
@@ -1065,6 +1143,9 @@
           screen: `${screen.width}x${screen.height}`,
           dpr: window.devicePixelRatio || 1,
           isPWA: matchMedia('(display-mode: standalone)').matches,
+          isTelegram: !!window.Telegram?.WebApp,
+          tgPlatform: window.Telegram?.WebApp?.platform || null,
+          tgVersion: window.Telegram?.WebApp?.version || null,
           ua: ua.slice(0, 120),
           appVersion: VERSION
         };
@@ -1084,6 +1165,8 @@
           landingHost: location.host,
           ...utm,
           isPWA: matchMedia('(display-mode: standalone)').matches,
+          isTelegram: !!window.Telegram?.WebApp,
+          tgStartParam: TelegramWebApp.startParam || null,
           countryHint: (navigator.language || '').split('-')[1] || null,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone || null
         };
@@ -1224,7 +1307,6 @@
         } catch (e) {
           console.error('[analytics] flush failed', e);
           lastFlushOk = false;
-          // возврат в очередь при ошибке, чтобы не потерять
           if (events.length) queue.unshift(...events);
           for (const [k, v] of Object.entries(countersSnap)) counters[k] = (counters[k] || 0) + v;
           for (const [k, v] of Object.entries(userSnap)) userCounters[k] = (userCounters[k] || 0) + v;
@@ -1265,7 +1347,6 @@
 
         const uid = api.uid;
 
-        // profile
         try {
           const profile = {
             ...detectDevice(),
@@ -1277,11 +1358,9 @@
           console.log('[analytics] profile saved');
         } catch (e) { console.error('[analytics] profile', e); }
 
-        // acquisition (first touch)
         const acq = collectFirstTouch();
         try { await api.saveAcquisition(uid, acq); } catch {}
 
-        // DAU + new user
         pendingDau = true;
         let isNewUser = false;
         try {
@@ -1292,20 +1371,23 @@
           }
         } catch {}
 
-        // replay pre-init queue AFTER first_open + session_start
         if (isNewUser) {
           track('first_open', {
             source: acq.utm_source || (acq.referrer ? 'referral' : 'direct'),
             referrer: acq.referrer,
-            landing: acq.landingPath
+            landing: acq.landingPath,
+            isTelegram: acq.isTelegram || false
           });
         }
-        track('session_start', { resumed: false });
+        track('session_start', {
+          resumed: false,
+          isTelegram: TelegramWebApp.isTelegram,
+          startParam: TelegramWebApp.startParam || null
+        });
 
         const pendingEvents = preInitQueue.splice(0);
         for (const p of pendingEvents) track(p.name, p.params);
 
-        // periodic + lifecycle flushes
         window.addEventListener('pagehide', () => flush(true));
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'hidden') flush(true);
@@ -2209,6 +2291,7 @@
       const dewC = dewComfortText(T, Td);
       const aqiNow = state.air?.current?.european_aqi ?? 0;
 
+      // Окно проветривания: ближайшие 12 часов, влажность < 65%, дождь < 30%, воздух < 50
       let ventStart = null, ventEnd = null;
       for (let i = idxNow; i < Math.min(idxNow + 12, w.hourly.time.length); i++) {
         const hRH = w.hourly.relative_humidity_2m?.[i] ?? 100;
@@ -2224,6 +2307,7 @@
         ventText = `${s}–${e}`;
       }
 
+      // Окно для бега/прогулки: UV < 4, дождь < 20%, T 5–26°, воздух < 50
       let jogStart = null, jogEnd = null;
       for (let i = idxNow; i < Math.min(idxNow + 12, w.hourly.time.length); i++) {
         const hUV = w.hourly.uv_index?.[i] ?? 10;
@@ -2258,21 +2342,21 @@
           <p class="text-sm font-bold text-sky-300">${chill != null ? chill.toFixed(1) + '°' : '—'}</p>
         </div>
         <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Комфорт (T−Td)</p>
-          <p class="text-sm font-bold text-slate-200">${dewC}</p>
+          <p class="text-[9px] text-slate-400">Точка росы</p>
+          <p class="text-sm font-bold text-cyan-300">${Td.toFixed(1)}° <span class="text-[10px] text-slate-400">${dewC}</span></p>
         </div>
         <div class="rounded-xl bg-white/5 p-2">
           <p class="text-[9px] text-slate-400">Проветривание</p>
-          <p class="text-[11px] font-bold text-emerald-300">${ventText}</p>
+          <p class="text-sm font-bold text-emerald-300">${ventText}</p>
         </div>
         <div class="rounded-xl bg-white/5 p-2 col-span-2">
-          <p class="text-[9px] text-slate-400">Лучшее время для пробежки</p>
-          <p class="text-sm font-bold text-lime-300">${jogText}</p>
+          <p class="text-[9px] text-slate-400">Бег / прогулка (UV &lt; 4, без дождя)</p>
+          <p class="text-sm font-bold text-purple-300">${jogText}</p>
         </div>
       `;
     }
 
-    // ================= METEOSENSITIVE BLOCK =================
+    // ================= METEOSENSITIVITY =================
     function renderMeteo() {
       const w = state.weather;
       if (!w) return;
@@ -2280,209 +2364,201 @@
       const nowIso = cur.time.slice(0, 13);
       let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
       if (idxNow < 0) idxNow = 0;
+      const idx24 = Math.max(0, idxNow - 24);
+      const idx12 = Math.max(0, idxNow - 12);
 
-      const idx3h = Math.max(0, idxNow - 3);
-      const idx12h = Math.max(0, idxNow - 12);
-      const idx24h = Math.max(0, idxNow - 24);
+      const pNow = cur.pressure_msl ?? 1013.25;
+      const p24  = w.hourly.pressure_msl?.[idx24] ?? pNow;
+      const dP   = pNow - p24;
 
-      const pHourly = w.hourly.pressure_msl || [];
-      const tHourly = w.hourly.temperature_2m || [];
-      const rhHourly = w.hourly.relative_humidity_2m || [];
-      const wdHourly = w.hourly.wind_direction_10m || [];
-
-      const pNow = cur.pressure_msl ?? 1013;
       const tNow = cur.temperature_2m;
-      const rhNow = cur.relative_humidity_2m;
-      const wdNow = cur.wind_direction_10m ?? 0;
+      const t24  = w.hourly.temperature_2m?.[idx24] ?? tNow;
+      const dT   = tNow - t24;
 
-      const p3 = pHourly[idx3h];
-      const p24 = pHourly[idx24h];
-      const t24 = tHourly[idx24h];
-      const rh3 = rhHourly[idx3h];
-      const wd12 = wdHourly[idx12h];
+      const pDev = pNow - 1013.25;
 
-      const dP3 = p3 != null ? pNow - p3 : null;
-      const dP24 = p24 != null ? pNow - p24 : null;
-      const dT24 = t24 != null ? tNow - t24 : null;
-      const dRH3 = rh3 != null ? rhNow - rh3 : null;
-      const wShift = (wd12 != null && wdNow != null) ? Math.abs(((wdNow - wd12 + 540) % 360) - 180) : null;
+      const wNow = cur.wind_speed_10m;
+      const w12  = w.hourly.wind_speed_10m?.[idx12] ?? wNow;
+      const wShift = wNow - w12;
 
+      const aqi = state.air?.current?.european_aqi ?? 0;
+      const kp  = state.kp;
+      const rh  = cur.relative_humidity_2m;
+
+      // Расчёт сводного индекса 0–10
       let risk = 0;
       const factors = [];
-      const alerts = [];
+      const alerts  = [];
 
-      if (dP3 != null) {
-        const a = Math.abs(dP3);
-        if (a > 5) { risk += 3; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
-        else if (a > 3) { risk += 2; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
-        else if (a > 1) { risk += 1; factors.push({ icon: 'fa-gauge-high', color: 'text-cyan-400', text: `Δ давления ${dP3 > 0 ? '+' : ''}${dP3.toFixed(1)} гПа / 3 ч` }); }
-      }
-
-      const kp = state.kp;
-      if (kp != null) {
-        if (kp >= 5) { risk += 2; factors.push({ icon: 'fa-magnet', color: 'text-purple-400', text: `Kp ${kp.toFixed(1)} — геомагнитное возмущение` }); }
-        else if (kp >= 4) { risk += 1; factors.push({ icon: 'fa-magnet', color: 'text-purple-400', text: `Kp ${kp.toFixed(1)} — слабое возмущение` }); }
-      }
-
-      if (dRH3 != null) {
-        if (dRH3 > 15) { risk += 2; factors.push({ icon: 'fa-droplet', color: 'text-sky-400', text: `Влажность +${dRH3.toFixed(0)}% / 3 ч` }); }
-        else if (dRH3 > 8) { risk += 1; factors.push({ icon: 'fa-droplet', color: 'text-sky-400', text: `Влажность +${dRH3.toFixed(0)}% / 3 ч` }); }
-      }
-
-      if (dT24 != null) {
-        const a = Math.abs(dT24);
-        if (a > 8) { risk += 2; factors.push({ icon: 'fa-temperature-half', color: 'text-amber-400', text: `Перепад T ${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}° за 24 ч` }); }
-        else if (a > 5) { risk += 1; factors.push({ icon: 'fa-temperature-half', color: 'text-amber-400', text: `Перепад T ${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}° за 24 ч` }); }
-      }
-
-      if (wShift != null && wShift >= 90) {
+      const absDP = Math.abs(dP);
+      if (absDP > 2) {
+        risk += 2;
+        factors.push({ name: 'Перепад давления', value: `${dP > 0 ? '+' : ''}${dP.toFixed(1)} гПа`, severity: absDP > 5 ? 'high' : 'medium' });
+      } else if (absDP > 1) {
         risk += 1;
-        factors.push({ icon: 'fa-compass', color: 'text-teal-400', text: `Сдвиг ветра ${Math.round(wShift)}° за 12 ч (${degToCompass(wd12)} → ${degToCompass(wdNow)})` });
+        factors.push({ name: 'Давление', value: `${dP > 0 ? '+' : ''}${dP.toFixed(1)} гПа`, severity: 'low' });
+      }
+      if (absDP > 5) alerts.push({ text: 'Резкий перепад давления за 24 ч', severity: 'high' });
+
+      const absDT = Math.abs(dT);
+      if (absDT > 8) {
+        risk += 2;
+        factors.push({ name: 'Перепад температуры', value: `${dT > 0 ? '+' : ''}${dT.toFixed(1)}°`, severity: 'medium' });
+      } else if (absDT > 5) {
+        risk += 1;
+        factors.push({ name: 'Температура', value: `${dT > 0 ? '+' : ''}${dT.toFixed(1)}°`, severity: 'low' });
       }
 
-      risk = Math.min(10, risk);
+      if (Math.abs(wShift) > 15) {
+        risk += 1.5;
+        factors.push({ name: 'Сдвиг ветра', value: `${wShift > 0 ? '+' : ''}${wShift.toFixed(0)} км/ч`, severity: 'medium' });
+      } else if (Math.abs(wShift) > 8) {
+        risk += 0.5;
+        factors.push({ name: 'Ветер', value: `${wShift > 0 ? '+' : ''}${wShift.toFixed(0)} км/ч`, severity: 'low' });
+      }
 
-      if (kp != null && kp >= 5) alerts.push({ icon: 'fa-magnet', text: `Магнитная буря Kp ${kp.toFixed(1)}`, level: 'red' });
-      else if (kp != null && kp >= 4) alerts.push({ icon: 'fa-magnet', text: `Геомагнитное возмущение Kp ${kp.toFixed(1)}`, level: 'amber' });
+      if (kp != null) {
+        if (kp >= 5) {
+          risk += 2;
+          factors.push({ name: 'Геомагнитный фон', value: `Kp ${kp.toFixed(1)}`, severity: 'high' });
+          alerts.push({ text: 'Геомагнитная буря — возможны головные боли', severity: 'high' });
+        } else if (kp >= 4) {
+          risk += 1;
+          factors.push({ name: 'Геомагнитный фон', value: `Kp ${kp.toFixed(1)}`, severity: 'low' });
+        }
+      }
 
-      if (dP3 != null && dP3 < -5) alerts.push({ icon: 'fa-arrow-trend-down', text: `Резкое падение давления ${dP3.toFixed(1)} гПа / 3 ч`, level: 'red' });
-      else if (dP3 != null && dP3 > 5) alerts.push({ icon: 'fa-arrow-trend-up', text: `Резкий рост давления +${dP3.toFixed(1)} гПа / 3 ч`, level: 'amber' });
+      if (aqi > 60) {
+        risk += 1.5;
+        factors.push({ name: 'Качество воздуха', value: `AQI ${Math.round(aqi)}`, severity: 'high' });
+        alerts.push({ text: 'Загрязнение воздуха — ограничьте прогулки', severity: 'medium' });
+      } else if (aqi > 40) {
+        risk += 0.5;
+        factors.push({ name: 'Качество воздуха', value: `AQI ${Math.round(aqi)}`, severity: 'low' });
+      }
 
-      if (dT24 != null && Math.abs(dT24) > 8) alerts.push({ icon: dT24 < 0 ? 'fa-temperature-arrow-down' : 'fa-temperature-arrow-up', text: `${dT24 < 0 ? 'Похолодание' : 'Потепление'} ${Math.abs(dT24).toFixed(1)}° за 24 ч`, level: dT24 < 0 ? 'sky' : 'amber' });
+      if (rh > 85 || rh < 25) {
+        risk += 1;
+        factors.push({ name: 'Влажность', value: `${rh}%`, severity: 'low' });
+      }
 
-      if (dRH3 != null && dRH3 > 15) alerts.push({ icon: 'fa-droplet', text: `Влажность +${dRH3.toFixed(0)}% за 3 ч`, level: 'sky' });
+      risk = Math.min(10, Math.round(risk * 10) / 10);
 
-      if (wShift != null && wShift >= 90) alerts.push({ icon: 'fa-compass', text: `Смена ветра ${degToCompass(wd12)} → ${degToCompass(wdNow)}`, level: 'amber' });
+      let label = 'Низкий', color = '#34d399', textClass = 'text-emerald-300';
+      if (risk >= 3) { label = 'Умеренный';   color = '#facc15'; textClass = 'text-amber-300'; }
+      if (risk >= 5) { label = 'Повышенный';  color = '#fb923c'; textClass = 'text-orange-300'; }
+      if (risk >= 7) { label = 'Высокий';     color = '#f87171'; textClass = 'text-red-300'; }
+      if (risk >= 9) { label = 'Очень высокий'; color = '#c084fc'; textClass = 'text-purple-300'; }
 
-      const pDev = pNow - 1013;
-      if (Math.abs(pDev) > 15) alerts.push({ icon: 'fa-gauge-high', text: `Давление далеко от нормы (${pDev > 0 ? '+' : ''}${pDev.toFixed(0)} гПа)`, level: pDev < 0 ? 'sky' : 'amber' });
+      let tip = 'Хороший день для активности';
+      if (risk >= 3) tip = 'Следите за самочувствием';
+      if (risk >= 5) tip = 'Возможны головные боли и слабость';
+      if (risk >= 7) tip = 'Ограничьте физическую нагрузку';
+      if (risk >= 9) tip = 'Оставайтесь дома, пейте воду';
 
-      let label, color, textClass, tip;
-      if (risk <= 2) { label = 'Низкий'; color = '#34d399'; textClass = 'text-emerald-300'; tip = 'Спокойный фон — хороший день для активности'; }
-      else if (risk <= 5) { label = 'Умеренный'; color = '#facc15'; textClass = 'text-amber-300'; tip = 'Следите за самочувствием, пейте воду'; }
-      else if (risk <= 8) { label = 'Высокий'; color = '#fb923c'; textClass = 'text-orange-400'; tip = 'Возможны головные боли — избегайте нагрузок'; }
-      else { label = 'Очень высокий'; color = '#f87171'; textClass = 'text-red-400'; tip = 'Оставайтесь дома, следите за давлением'; }
-
-      document.getElementById('meteoValue').textContent = risk;
+      document.getElementById('meteoValue').textContent = risk.toFixed(1);
       document.getElementById('meteoValue').className = `text-4xl font-bold leading-none ${textClass}`;
       document.getElementById('meteoLabel').textContent = label;
-      document.getElementById('meteoLabel').className = `text-sm font-semibold mt-2 ${textClass}`;
+      document.getElementById('meteoLabel').className = `text-sm font-semibold ${textClass} mt-2`;
       document.getElementById('meteoTip').textContent = tip;
 
       const circle = document.getElementById('meteoCircle');
+      const pct = (risk / 10) * 302;
       circle.setAttribute('stroke', color);
-      circle.setAttribute('stroke-dasharray', `${(risk / 10) * 302} 302`);
+      circle.setAttribute('stroke-dasharray', `${pct} 302`);
 
-      const factorEl = document.getElementById('meteoFactors');
-      if (factors.length === 0) {
-        factorEl.innerHTML = `<p class="text-slate-400 text-[11px]">Значимых факторов нет — фон спокойный</p>`;
+      const factorsEl = document.getElementById('meteoFactors');
+      if (!factors.length) {
+        factorsEl.innerHTML = `<p class="text-slate-500 text-[11px]">Существенных факторов нет</p>`;
       } else {
-        factorEl.innerHTML = factors.map(f => `
-          <div class="flex items-start gap-2">
-            <i class="fa-solid ${f.icon} ${f.color} text-[11px] mt-0.5"></i>
-            <span class="text-slate-200">${f.text}</span>
-          </div>`).join('');
+        factorsEl.innerHTML = factors.map(f => {
+          const cls = f.severity === 'high' ? 'text-red-300' : f.severity === 'medium' ? 'text-amber-300' : 'text-sky-300';
+          return `<div class="flex justify-between gap-2"><span class="text-slate-300">${f.name}</span><span class="${cls} font-semibold">${f.value}</span></div>`;
+        }).join('');
       }
 
       const alertsEl = document.getElementById('meteoAlerts');
-      const colorMap = {
-        red: 'bg-red-500/15 border-red-500/40 text-red-300',
-        amber: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
-        sky: 'bg-sky-500/15 border-sky-500/40 text-sky-300',
-        purple: 'bg-purple-500/15 border-purple-500/40 text-purple-300'
-      };
-      if (alerts.length === 0) {
-        alertsEl.innerHTML = `<p class="text-[11px] text-emerald-300">✓ Опасных метео-явлений нет</p>`;
+      if (!alerts.length) {
+        alertsEl.innerHTML = `<p class="text-slate-500 text-[11px]">Нет активных оповещений</p>`;
       } else {
-        alertsEl.innerHTML = alerts.map(a => `
-          <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 ${colorMap[a.level]}">
-            <i class="fa-solid ${a.icon} text-[10px]"></i>
-            <span>${a.text}</span>
-          </div>`).join('');
+        alertsEl.innerHTML = alerts.map(a => {
+          const cls = a.severity === 'high'
+            ? 'bg-red-500/15 text-red-300 border-red-500/30'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+          return `<div class="rounded-xl border px-2.5 py-1.5 text-[11px] ${cls}">${a.text}</div>`;
+        }).join('');
       }
 
-      document.getElementById('deltaPressure24').textContent = dP24 != null ? `${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)} гПа` : '—';
-      document.getElementById('deltaTemp24').textContent = dT24 != null ? `${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°` : '—';
-      document.getElementById('pressureDeviation').textContent = `${pDev > 0 ? '+' : ''}${pDev.toFixed(0)} гПа`;
-      document.getElementById('windShift12').textContent = wShift != null ? `${Math.round(wShift)}°` : '—';
+      document.getElementById('deltaPressure24').textContent = `${dP > 0 ? '+' : ''}${dP.toFixed(1)} гПа`;
+      document.getElementById('deltaTemp24').textContent     = `${dT > 0 ? '+' : ''}${dT.toFixed(1)}°`;
+      document.getElementById('pressureDeviation').textContent = `${pDev > 0 ? '+' : ''}${pDev.toFixed(1)} гПа`;
+      document.getElementById('windShift12').textContent     = `${wShift > 0 ? '+' : ''}${wShift.toFixed(0)} км/ч`;
 
-      // Sparkline
+      // Sparkline давления за 24 часа
       const spark = document.getElementById('pressureSpark');
-      const from = Math.max(0, idxNow - 12);
-      const to = Math.min(pHourly.length, idxNow + 13);
-      const slice = [];
-      for (let i = from; i < to; i++) if (pHourly[i] != null) slice.push(pHourly[i]);
-
-      if (slice.length > 1) {
-        const minP = Math.min(...slice), maxP = Math.max(...slice);
-        const rangeP = Math.max(1, maxP - minP);
-        const W = 300, H = 60, pad = 4;
-        const stepX = (W - pad * 2) / (slice.length - 1);
-        const pts = slice.map((v, i) => {
-          const x = pad + i * stepX;
-          const y = pad + (1 - (v - minP) / rangeP) * (H - pad * 2);
+      const startIdx = Math.max(0, idxNow - 24);
+      const pressures = [];
+      for (let i = startIdx; i <= idxNow; i++) {
+        if (w.hourly.pressure_msl?.[i] != null) pressures.push(w.hourly.pressure_msl[i]);
+      }
+      if (pressures.length >= 2) {
+        const minP = Math.min(...pressures);
+        const maxP = Math.max(...pressures);
+        const range = (maxP - minP) || 1;
+        const n = pressures.length;
+        const pts = pressures.map((p, i) => {
+          const x = (i / (n - 1)) * 300;
+          const y = 55 - ((p - minP) / range) * 45;
           return `${x.toFixed(1)},${y.toFixed(1)}`;
         }).join(' ');
-        const fillPts = `${pad},${H} ${pts} ${W - pad},${H}`;
         spark.innerHTML = `
-          <defs>
-            <linearGradient id="pGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
-              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          <polygon points="${fillPts}" fill="url(#pGrad)" />
-          <polyline points="${pts}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="${pts} 300,60 0,60" fill="rgba(34,211,238,0.15)" stroke="none" />
+          <polyline points="${pts}" fill="none" stroke="#22d3ee" stroke-width="2" vector-effect="non-scaling-stroke" />
         `;
       } else {
         spark.innerHTML = '';
       }
     }
 
-    // ================= SECTION VIEW TRACKING =================
-    (function setupViewTracking() {
-      const map = {
-        meteoSection:    'meteo_section_view',
-        airCard:         'air_quality_view',
-        extendedSection: 'extended_section_view',
-        hourlySection:   'hourly_section_view',
-        forecastSection: 'forecast_section_view'
-      };
-      const seen = new Set();
-      const io = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          const id = entry.target.id;
-          if (entry.isIntersecting && !seen.has(id)) {
-            seen.add(id);
-            Analytics.track(map[id] || 'section_view', { section: id });
-          }
-        });
-      }, { threshold: 0.35 });
+    // ================= INIT SEQUENCE =================
+    // 1) Telegram WebApp
+    TelegramWebApp.init();
 
-      Object.keys(map).forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) io.observe(el);
-      });
-    })();
+    // 2) Если есть start_param — обработать (например, city:London)
+    if (TelegramWebApp.startParam) {
+      TelegramWebApp.handleStartParam(TelegramWebApp.startParam);
+    }
 
-    // ================= INIT =================
-    (function init() {
-      document.getElementById('unitBadge').textContent = `°${state.unit}`;
-      updateFirebaseBadge();
-      Analytics.init();
+    // 3) Аналитика (сама дождётся Firebase)
+    Analytics.init();
 
-      const saved = localStorage.getItem('nex_geo');
-      if (saved) {
-        try {
+    // 4) Первичная загрузка: из localStorage или дефолт
+    (function loadInitial() {
+      let started = false;
+      try {
+        const saved = localStorage.getItem('nex_geo');
+        if (saved) {
           const g = JSON.parse(saved);
-          searchInput.value = g.country ? `${g.city}, ${g.country}` : g.city;
-          loadWeather(g.lat, g.lon, g.city, g.country);
-          return;
-        } catch (e) {}
+          if (g && g.lat && g.lon) {
+            searchInput.value = g.country ? `${g.city}, ${g.country}` : g.city;
+            loadWeather(g.lat, g.lon, g.city, g.country);
+            started = true;
+          }
+        }
+      } catch (e) {}
+
+      if (!started) {
+        loadWeather(state.lat, state.lon, state.city, state.country);
       }
-      searchInput.value = 'Дакка, Бангладеш';
-      loadWeather(state.lat, state.lon, state.city, state.country);
+
+      // Токен юнита
+      document.getElementById('unitBadge').textContent = `°${state.unit}`;
     })();
+
+    // Telegram: сообщаем, что готовы (для ботов/логов)
+    window.addEventListener('telegram-ready', (e) => {
+      console.log('[TG] ready, start_param =', e.detail.startParam);
+    });
   </script>
 </body>
 </html>
