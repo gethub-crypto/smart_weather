@@ -7,6 +7,80 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+
+  <!-- ============ FIREBASE ============ -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRpwpIWiGltjaXwlvyqh318dt7YHjcZrk",
+      authDomain: "meteo-graphics-a4894.firebaseapp.com",
+      databaseURL: "https://meteo-graphics-a4894-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "meteo-graphics-a4894",
+      storageBucket: "meteo-graphics-a4894.firebasestorage.app",
+      messagingSenderId: "648145310208",
+      appId: "1:648145310208:web:83ac2e7a2172367598bee5"
+    };
+
+    const app  = initializeApp(firebaseConfig);
+    const db   = getDatabase(app);
+    const auth = getAuth(app);
+
+    const api = {
+      app, db, auth,
+      ready: false,
+      uid: null,
+      saveWeather: null,
+      saveHistory: null
+    };
+    window.meteoFirebase = api;
+
+    async function connectFirebase() {
+      try {
+        const result = await signInAnonymously(auth);
+        const user = result.user;
+
+        // Тестовая запись — маркер, что БД реально работает
+        await set(ref(db, "test/" + user.uid), {
+          message: "NexHome Weather connected!",
+          status: "active",
+          createdAt: Date.now(),
+          userAgent: navigator.userAgent.slice(0, 80)
+        });
+
+        // Тестовое чтение
+        const snapshot = await get(ref(db, "test/" + user.uid));
+        console.log("✓ Firebase connected | UID:", user.uid, "| test:", snapshot.val());
+
+        api.uid   = user.uid;
+        api.ready = true;
+
+        api.saveWeather = async (payload) => {
+          const path = `weather/${user.uid}/latest`;
+          await set(ref(db, path), { ...payload, savedAt: Date.now() });
+          return path;
+        };
+
+        api.saveHistory = async (payload) => {
+          const path = `weather_history/${user.uid}/${Date.now()}`;
+          await set(ref(db, path), { ...payload, savedAt: Date.now() });
+          return path;
+        };
+
+        window.dispatchEvent(new CustomEvent("firebase-ready", { detail: { uid: user.uid } }));
+        return user;
+      } catch (error) {
+        console.error("Firebase error:", error);
+        window.dispatchEvent(new CustomEvent("firebase-error", { detail: { error: error.message || String(error) } }));
+        throw error;
+      }
+    }
+
+    connectFirebase();
+  </script>
+
   <style>
     :root {
       --bg-main: #0b0f17;
@@ -163,6 +237,14 @@
         </div>
 
         <div class="flex items-center gap-3">
+          <!-- Firebase DB Status Badge -->
+          <div id="fbBadge"
+               class="glass rounded-2xl px-3 py-2 flex items-center gap-2 text-[11px] whitespace-nowrap transition-colors"
+               title="Статус Firebase Realtime Database">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span class="text-slate-400">DB: инициализация...</span>
+          </div>
+
           <button onclick="loadWeather(state.lat, state.lon, state.city, state.country)" class="w-11 h-11 rounded-2xl glass flex items-center justify-center text-slate-300 hover:text-orange-400 transition" title="Обновить">
             <i id="refreshIcon" class="fa-solid fa-rotate-right"></i>
           </button>
@@ -728,6 +810,138 @@
       previewHourIndex: 0
     };
 
+    // ================= FIREBASE STATE =================
+    const fb = {
+      ready: false,
+      uid: null,
+      saves: 0,
+      lastSaveAt: null,
+      lastPath: null,
+      error: null
+    };
+
+    window.addEventListener("firebase-ready", (e) => {
+      fb.ready = true;
+      fb.uid = e.detail.uid;
+      fb.error = null;
+      console.log("[FB] ✓ Ready. UID:", fb.uid);
+      updateFirebaseBadge();
+      if (state.weather) saveToFirebase();
+    });
+
+    window.addEventListener("firebase-error", (e) => {
+      fb.ready = false;
+      fb.error = e.detail.error;
+      console.error("[FB] ✗ Error:", fb.error);
+      updateFirebaseBadge();
+    });
+
+    function updateFirebaseBadge() {
+      const badge = document.getElementById("fbBadge");
+      if (!badge) return;
+
+      if (fb.ready) {
+        const time = fb.lastSaveAt
+          ? new Date(fb.lastSaveAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+          : "—";
+        badge.innerHTML = `
+          <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+          <span class="text-emerald-300 font-semibold">DB ✓</span>
+          <span class="text-slate-400 hidden sm:inline">• записей: <b class="text-slate-100">${fb.saves}</b></span>
+          ${fb.lastSaveAt ? `<span class="text-slate-500 hidden md:inline">• ${time}</span>` : ""}
+        `;
+        badge.title = `Firebase подключён\nUID: ${fb.uid}\nЗаписей: ${fb.saves}\nПоследняя: ${fb.lastPath || "—"}\nВремя: ${time}`;
+        badge.classList.add("border-emerald-500/40");
+        badge.classList.remove("border-red-500/40");
+      } else if (fb.error) {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-400"></span><span class="text-red-300 font-medium">DB: ошибка</span>`;
+        badge.title = `Ошибка Firebase: ${fb.error}`;
+        badge.classList.add("border-red-500/40");
+        badge.classList.remove("border-emerald-500/40");
+      } else {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 pulse-dot"></span><span class="text-amber-300">DB: подключение...</span>`;
+      }
+    }
+
+    function showToast(msg, type = "success") {
+      const existing = document.getElementById("fbToast");
+      if (existing) existing.remove();
+
+      const toast = document.createElement("div");
+      toast.id = "fbToast";
+      const gradient = type === "success"
+        ? "from-emerald-700/95 to-emerald-900/95 border-emerald-400/50"
+        : "from-red-700/95 to-red-900/95 border-red-400/50";
+      toast.className = `fixed bottom-6 right-6 z-[100] rounded-2xl px-4 py-3 text-sm flex items-center gap-2.5 border backdrop-blur-xl bg-gradient-to-br ${gradient} shadow-2xl transition-all duration-300`;
+      toast.style.opacity = "0";
+      toast.style.transform = "translateY(12px)";
+      toast.innerHTML = `
+        <i class="fa-solid ${type === "success" ? "fa-database text-emerald-300" : "fa-triangle-exclamation text-red-300"}"></i>
+        <span class="text-slate-100 font-medium">${msg}</span>
+      `;
+      document.body.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.style.opacity = "1";
+        toast.style.transform = "translateY(0)";
+      });
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(12px)";
+        setTimeout(() => toast.remove(), 350);
+      }, 2800);
+    }
+
+    async function saveToFirebase() {
+      const api = window.meteoFirebase;
+      if (!api || !api.ready || typeof api.saveWeather !== "function" || !state.weather) return;
+
+      if (fb.lastSaveAt && Date.now() - fb.lastSaveAt < 1500) return;
+
+      try {
+        const cur   = state.weather.current;
+        const daily = getDaily();
+        const payload = {
+          city:        state.city,
+          country:     state.country,
+          lat:         state.lat,
+          lon:         state.lon,
+          temp:        cur.temperature_2m,
+          feels:       cur.apparent_temperature,
+          humidity:    cur.relative_humidity_2m,
+          wind:        cur.wind_speed_10m,
+          windDir:     cur.wind_direction_10m,
+          weatherCode: cur.weather_code,
+          isDay:       cur.is_day,
+          pressure:    cur.pressure_msl,
+          cloudCover:  cur.cloud_cover,
+          aqi:         state.air?.current?.european_aqi ?? null,
+          pm25:        state.air?.current?.pm2_5 ?? null,
+          forecastMax: daily?.temperature_2m_max?.[0] ?? null,
+          forecastMin: daily?.temperature_2m_min?.[0] ?? null,
+          rainProb:    daily?.precipitation_probability_max?.[0] ?? null,
+          unit:        state.unit
+        };
+
+        await api.saveWeather(payload);
+        await api.saveHistory(payload);
+
+        const wasFirst = fb.saves === 0;
+        fb.saves += 2;
+        fb.lastSaveAt = Date.now();
+        fb.lastPath = `weather/${api.uid}/latest`;
+        fb.error = null;
+        updateFirebaseBadge();
+
+        console.log(`[FB] ✓ Saved (${fb.saves}):`, payload.city, "→", fb.lastPath);
+        if (wasFirst) showToast("База данных работает • запись сохранена");
+      } catch (e) {
+        console.error("[FB] ✗ Save failed:", e);
+        fb.error = e.message || String(e);
+        updateFirebaseBadge();
+        if (fb.saves === 0) showToast("Ошибка записи в базу данных", "error");
+      }
+    }
+
     // ================= WMO MAP =================
     function weatherInfo(code, isDay = 1) {
       const map = {
@@ -887,7 +1101,6 @@
       refreshIcon.classList.add('spin');
 
       try {
-        // FIX: убран dew_point_2m из current (берём из hourly), убран fire_weather_index из daily (прокси)
         const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
           `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility` +
           `&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,is_day,visibility,pressure_msl,cape,lifted_index,shortwave_radiation,cloud_cover,dew_point_2m` +
@@ -912,7 +1125,6 @@
         const mRes = results[3].status === 'fulfilled' ? results[3].value : null;
         const kRes = results[4].status === 'fulfilled' ? results[4].value : null;
 
-        // Диагностика в консоль
         if (wRes && !wRes.ok) {
           try { console.error('Forecast API error:', await wRes.clone().json()); } catch (e) {}
         }
@@ -951,7 +1163,10 @@
         }
 
         state.previewHourIndex = 0;
-        if (state.weather) renderAll();
+        if (state.weather) {
+          renderAll();
+          saveToFirebase();
+        }
 
         const now = new Date();
         document.getElementById('liveStatus').textContent = `Live • ${now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
@@ -963,7 +1178,7 @@
       }
     }
 
-    // ================= DAILY SHIFT (past_days=1 => skip yesterday) =================
+    // ================= DAILY SHIFT =================
     function getDaily() {
       const d = state.weather?.daily;
       if (!d) return null;
@@ -1082,7 +1297,6 @@
       const frac = Math.min(1, Math.max(0, (tCur - tMin) / span));
       document.getElementById('tempArc').setAttribute('stroke-dasharray', `${Math.round(45 + frac * 145)} 190`);
 
-      // FIX: точка росы теперь из hourly (в current её больше нет)
       const idxDew = w.hourly.time.findIndex(t => t.slice(0, 13) >= cur.time.slice(0, 13));
       const dewH = idxDew >= 0 ? w.hourly.dew_point_2m?.[idxDew] : null;
       const Td = dewH != null ? dewH : (tCur - (100 - cur.relative_humidity_2m) / 5);
@@ -1437,7 +1651,6 @@
         else liClass = 'text-red-400';
       }
 
-      // FIX: прокси пожарной опасности (fire_weather_index убран из API)
       const fT = cur.temperature_2m, fRH = cur.relative_humidity_2m, fV = cur.wind_speed_10m;
       let fireProxy = 0;
       if (fT > 25) fireProxy += 1;
@@ -1621,7 +1834,6 @@
       const dRH3 = rh3 != null ? rhNow - rh3 : null;
       const wShift = (wd12 != null && wdNow != null) ? Math.abs(((wdNow - wd12 + 540) % 360) - 180) : null;
 
-      // Risk index
       let risk = 0;
       const factors = [];
       const alerts = [];
@@ -1657,7 +1869,6 @@
 
       risk = Math.min(10, risk);
 
-      // Alerts
       if (kp != null && kp >= 5) alerts.push({ icon: 'fa-magnet', text: `Магнитная буря Kp ${kp.toFixed(1)}`, level: 'red' });
       else if (kp != null && kp >= 4) alerts.push({ icon: 'fa-magnet', text: `Геомагнитное возмущение Kp ${kp.toFixed(1)}`, level: 'amber' });
 
@@ -1673,7 +1884,6 @@
       const pDev = pNow - 1013;
       if (Math.abs(pDev) > 15) alerts.push({ icon: 'fa-gauge-high', text: `Давление далеко от нормы (${pDev > 0 ? '+' : ''}${pDev.toFixed(0)} гПа)`, level: pDev < 0 ? 'sky' : 'amber' });
 
-      // Label
       let label, color, textClass, tip;
       if (risk <= 2) { label = 'Низкий'; color = '#34d399'; textClass = 'text-emerald-300'; tip = 'Спокойный фон — хороший день для активности'; }
       else if (risk <= 5) { label = 'Умеренный'; color = '#facc15'; textClass = 'text-amber-300'; tip = 'Следите за самочувствием, пейте воду'; }
@@ -1759,6 +1969,7 @@
     // ================= INIT =================
     (function init() {
       document.getElementById('unitBadge').textContent = `°${state.unit}`;
+      updateFirebaseBadge();
       const saved = localStorage.getItem('nex_geo');
       if (saved) {
         try {
