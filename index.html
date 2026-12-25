@@ -8,10 +8,12 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
 
-  <!-- ============ FIREBASE ============ -->
+  <!-- ============ FIREBASE + ANALYTICS BACKEND ============ -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-    import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+    import {
+      getDatabase, ref, set, get, push, update, runTransaction
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -32,8 +34,20 @@
       app, db, auth,
       ready: false,
       uid: null,
+      // weather snapshot
       saveWeather: null,
-      saveHistory: null
+      saveHistory: null,
+      // analytics
+      flushEvents: null,
+      bumpAggregates: null,
+      bumpUserDaily: null,
+      bumpWeatherAggregate: null,
+      markDau: null,
+      markNewUser: null,
+      saveUserProfile: null,
+      saveAcquisition: null,
+      saveWeatherSnapshot: null,
+      touchLastSeen: null
     };
     window.meteoFirebase = api;
 
@@ -42,7 +56,6 @@
         const result = await signInAnonymously(auth);
         const user = result.user;
 
-        // Тестовая запись — маркер, что БД реально работает
         await set(ref(db, "test/" + user.uid), {
           message: "NexHome Weather connected!",
           status: "active",
@@ -50,24 +63,73 @@
           userAgent: navigator.userAgent.slice(0, 80)
         });
 
-        // Тестовое чтение
         const snapshot = await get(ref(db, "test/" + user.uid));
         console.log("✓ Firebase connected | UID:", user.uid, "| test:", snapshot.val());
 
         api.uid   = user.uid;
         api.ready = true;
 
+        // ---------- weather snapshot ----------
         api.saveWeather = async (payload) => {
           const path = `weather/${user.uid}/latest`;
           await set(ref(db, path), { ...payload, savedAt: Date.now() });
           return path;
         };
-
         api.saveHistory = async (payload) => {
           const path = `weather_history/${user.uid}/${Date.now()}`;
           await set(ref(db, path), { ...payload, savedAt: Date.now() });
           return path;
         };
+
+        // ---------- analytics ----------
+        api.flushEvents = async (uid, events) => {
+          if (!events?.length) return [];
+          const updates = {};
+          const keys = [];
+          for (const e of events) {
+            const dk = e?.context?.s?.dateKey || new Date().toISOString().slice(0, 10);
+            const key = push(ref(db, `analytics/events/${uid}/${dk}`)).key;
+            updates[`analytics/events/${uid}/${dk}/${key}`] = e;
+            keys.push(key);
+          }
+          await update(ref(db), updates);
+          return keys;
+        };
+
+        api.bumpAggregates = async (dateKey, deltas) => {
+          await runTransaction(ref(db, `analytics/aggregates/daily/${dateKey}/counts`), (cur) => {
+            cur = cur || {};
+            for (const [k, v] of Object.entries(deltas)) cur[k] = (cur[k] || 0) + v;
+            return cur;
+          });
+        };
+
+        api.bumpUserDaily = async (uid, dateKey, counts) => {
+          await runTransaction(ref(db, `analytics/users/${uid}/daily/${dateKey}/events`), (cur) => {
+            cur = cur || {};
+            for (const [k, v] of Object.entries(counts)) cur[k] = (cur[k] || 0) + v;
+            return cur;
+          });
+        };
+
+        api.bumpWeatherAggregate = async (dateKey, sums) => {
+          await runTransaction(ref(db, `analytics/aggregates/daily/${dateKey}/weather`), (cur) => {
+            cur = cur || { samples: 0, sumTemp: 0, sumAqi: 0, sumHumidity: 0, sumWind: 0 };
+            cur.samples     += sums.samples     || 0;
+            cur.sumTemp     += sums.sumTemp     || 0;
+            cur.sumAqi      += sums.sumAqi      || 0;
+            cur.sumHumidity += sums.sumHumidity || 0;
+            cur.sumWind     += sums.sumWind     || 0;
+            return cur;
+          });
+        };
+
+        api.markDau            = (dateKey, uid) => set(ref(db, `analytics/aggregates/daily/${dateKey}/dau/${uid}`), true);
+        api.markNewUser        = (dateKey, uid) => set(ref(db, `analytics/aggregates/daily/${dateKey}/newUsers/${uid}`), true);
+        api.saveUserProfile    = (uid, profile) => update(ref(db, `analytics/users/${uid}/profile`), profile);
+        api.saveAcquisition    = (uid, acq)     => set(ref(db, `analytics/users/${uid}/acquisition`), acq);
+        api.saveWeatherSnapshot= (uid, snap)    => set(ref(db, `analytics/users/${uid}/weather`), snap);
+        api.touchLastSeen      = (uid)          => update(ref(db, `analytics/users/${uid}/profile`), { lastSeenAt: Date.now() });
 
         window.dispatchEvent(new CustomEvent("firebase-ready", { detail: { uid: user.uid } }));
         return user;
@@ -263,13 +325,13 @@
       <!-- Quick City Presets -->
       <div class="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
         <span class="text-slate-400 whitespace-nowrap"><i class="fa-solid fa-star text-amber-400 mr-1"></i>Быстрый выбор:</span>
-        <button onclick="pickCity(23.8103,90.4125,'Дакка','Бангладеш')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇧🇩 Дакка</button>
-        <button onclick="pickCity(55.7558,37.6173,'Москва','Россия')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇷🇺 Москва</button>
-        <button onclick="pickCity(50.4501,30.5234,'Киев','Украина')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇦 Киев</button>
-        <button onclick="pickCity(43.2389,76.8897,'Алматы','Казахстан')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇰🇿 Алматы</button>
-        <button onclick="pickCity(51.5074,-0.1278,'Лондон','Великобритания')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇬🇧 Лондон</button>
-        <button onclick="pickCity(35.6762,139.6503,'Токио','Япония')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇯🇵 Токио</button>
-        <button onclick="pickCity(40.7128,-74.0060,'Нью-Йорк','США')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇸 Нью-Йорк</button>
+        <button onclick="pickCity(23.8103,90.4125,'Дакка','Бангладеш','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇧🇩 Дакка</button>
+        <button onclick="pickCity(55.7558,37.6173,'Москва','Россия','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇷🇺 Москва</button>
+        <button onclick="pickCity(50.4501,30.5234,'Киев','Украина','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇦 Киев</button>
+        <button onclick="pickCity(43.2389,76.8897,'Алматы','Казахстан','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇰🇿 Алматы</button>
+        <button onclick="pickCity(51.5074,-0.1278,'Лондон','Великобритания','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇬🇧 Лондон</button>
+        <button onclick="pickCity(35.6762,139.6503,'Токио','Япония','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇯🇵 Токио</button>
+        <button onclick="pickCity(40.7128,-74.0060,'Нью-Йорк','США','preset')" class="px-3 py-1.5 rounded-full glass hover:border-orange-400/50 whitespace-nowrap transition">🇺🇸 Нью-Йорк</button>
       </div>
 
       <!-- DASHBOARD GRID -->
@@ -534,10 +596,12 @@
               </span>
 
               <div class="flex items-center gap-2 ml-auto">
-                <a id="radarLink" href="https://windy.com" target="_blank" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
+                <a id="radarLink" href="https://windy.com" target="_blank"
+                   onclick="Analytics.track('radar_click', { city: state.city, country: state.country })"
+                   class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
                   <i class="fa-solid fa-satellite-dish text-slate-400"></i> Радар
                 </a>
-                <button onclick="document.documentElement.requestFullscreen?.()" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
+                <button onclick="Analytics.track('fullscreen_enter'); document.documentElement.requestFullscreen?.()" class="px-3 py-1.5 rounded-full text-xs bg-slate-950/70 border border-white/10 hover:bg-white/10 transition flex items-center gap-1.5 text-slate-200">
                   Full Screen <i class="fa-solid fa-expand text-[11px]"></i>
                 </button>
               </div>
@@ -810,7 +874,7 @@
       previewHourIndex: 0
     };
 
-    // ================= FIREBASE STATE =================
+    // ================= FIREBASE STATE (UI) =================
     const fb = {
       ready: false,
       uid: null,
@@ -844,13 +908,15 @@
         const time = fb.lastSaveAt
           ? new Date(fb.lastSaveAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
           : "—";
+        const aCount = window.meteoAnalytics?.getStats?.()?.tracked ?? 0;
         badge.innerHTML = `
           <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
           <span class="text-emerald-300 font-semibold">DB ✓</span>
           <span class="text-slate-400 hidden sm:inline">• записей: <b class="text-slate-100">${fb.saves}</b></span>
-          ${fb.lastSaveAt ? `<span class="text-slate-500 hidden md:inline">• ${time}</span>` : ""}
+          <span class="text-slate-500 hidden md:inline">• A: <b class="text-sky-300">${aCount}</b></span>
+          ${fb.lastSaveAt ? `<span class="text-slate-500 hidden lg:inline">• ${time}</span>` : ""}
         `;
-        badge.title = `Firebase подключён\nUID: ${fb.uid}\nЗаписей: ${fb.saves}\nПоследняя: ${fb.lastPath || "—"}\nВремя: ${time}`;
+        badge.title = `Firebase подключён\nUID: ${fb.uid}\nЗаписей: ${fb.saves}\nАналитика событий: ${aCount}\nПоследняя: ${fb.lastPath || "—"}\nВремя: ${time}`;
         badge.classList.add("border-emerald-500/40");
         badge.classList.remove("border-red-500/40");
       } else if (fb.error) {
@@ -941,6 +1007,381 @@
         if (fb.saves === 0) showToast("Ошибка записи в базу данных", "error");
       }
     }
+
+    // ================= ANALYTICS CLIENT =================
+    const Analytics = (() => {
+      const VERSION   = '1.0.0';
+      const ACQ_KEY   = 'nex_acquisition';
+      const SESS_KEY  = 'nex_session';
+      const OPT_KEY   = 'nex_analytics_optout';
+      const SEEN_KEY  = 'nex_seen_once';
+
+      let initialized = false;
+      let sessionId   = null;
+      let sessionStart = null;
+      let seq         = 0;
+      let queue       = [];
+      let preInitQueue = [];
+      let counters    = {};
+      let userCounters = {};
+      let samples     = [];
+      let flushTimer  = null;
+      let lastFlushAt = 0;
+      let pendingDau  = false;
+      let pendingNew  = false;
+      let totalTracked = 0;
+      let totalFlushed = 0;
+      let lastFlushOk = null;
+
+      function isOptedOut() {
+        try { return localStorage.getItem(OPT_KEY) === '1'; } catch { return false; }
+      }
+
+      function localDateKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function parseUtm() {
+        const sp = new URLSearchParams(location.search);
+        const keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref', 'src'];
+        const out = {};
+        for (const k of keys) if (sp.has(k)) out[k] = sp.get(k);
+        return out;
+      }
+
+      function detectDevice() {
+        const ua = navigator.userAgent;
+        let browser = 'Unknown';
+        if (/Edg\/(\d+)/.test(ua)) browser = 'Edge ' + RegExp.$1;
+        else if (/Chrome\/(\d+)/.test(ua)) browser = 'Chrome ' + RegExp.$1;
+        else if (/Firefox\/(\d+)/.test(ua)) browser = 'Firefox ' + RegExp.$1;
+        else if (/Safari\/(\d+)/.test(ua)) browser = 'Safari';
+        return {
+          platform: 'web',
+          browser,
+          lang: navigator.language || 'unknown',
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown',
+          screen: `${screen.width}x${screen.height}`,
+          dpr: window.devicePixelRatio || 1,
+          isPWA: matchMedia('(display-mode: standalone)').matches,
+          ua: ua.slice(0, 120),
+          appVersion: VERSION
+        };
+      }
+
+      function collectFirstTouch() {
+        try {
+          const raw = localStorage.getItem(ACQ_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        const utm = parseUtm();
+        const acq = {
+          firstTouch: true,
+          landedAt: Date.now(),
+          referrer: document.referrer || null,
+          landingPath: location.pathname + location.search,
+          landingHost: location.host,
+          ...utm,
+          isPWA: matchMedia('(display-mode: standalone)').matches,
+          countryHint: (navigator.language || '').split('-')[1] || null,
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone || null
+        };
+        try { localStorage.setItem(ACQ_KEY, JSON.stringify(acq)); } catch {}
+        return acq;
+      }
+
+      function getSession() {
+        try {
+          const raw = sessionStorage.getItem(SESS_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        const s = {
+          id: 's_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36),
+          start: Date.now()
+        };
+        try { sessionStorage.setItem(SESS_KEY, JSON.stringify(s)); } catch {}
+        return s;
+      }
+
+      function context() {
+        const w  = state.weather;
+        const cur = w?.current;
+        const a  = state.air?.current;
+        const info = cur ? weatherInfo(cur.weather_code, cur.is_day) : null;
+        let uvNow = null;
+        try {
+          if (w?.hourly?.uv_index) {
+            const nowIso = cur.time.slice(0, 13);
+            const idx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+            if (idx >= 0) uvNow = w.hourly.uv_index[idx];
+          }
+        } catch {}
+
+        return {
+          w: cur ? {
+            t: cur.temperature_2m,
+            f: cur.apparent_temperature,
+            c: cur.weather_code,
+            d: info?.desc,
+            rh: cur.relative_humidity_2m,
+            ws: cur.wind_speed_10m,
+            wd: cur.wind_direction_10m,
+            p: cur.pressure_msl,
+            cc: cur.cloud_cover,
+            day: cur.is_day,
+            uv: uvNow,
+            aqi: a?.european_aqi ?? null,
+            pm25: a?.pm2_5 ?? null
+          } : null,
+          g: {
+            city: state.city,
+            country: state.country,
+            lat: +state.lat.toFixed(4),
+            lon: +state.lon.toFixed(4),
+            tz: w?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+          },
+          a: {
+            v: VERSION,
+            unit: state.unit,
+            chart: state.chartMode,
+            hourOffset: state.previewHourIndex || 0,
+            plan: 'free'
+          },
+          s: {
+            id: sessionId,
+            seq,
+            sinceStart: Date.now() - (sessionStart || Date.now()),
+            dateKey: localDateKey()
+          }
+        };
+      }
+
+      function track(name, params = {}) {
+        if (isOptedOut()) return;
+        if (!initialized) {
+          preInitQueue.push({ name, params });
+          return;
+        }
+        seq++;
+        const event = {
+          name,
+          ts: Date.now(),
+          session: sessionId,
+          seq,
+          params,
+          context: context()
+        };
+        queue.push(event);
+        counters[name] = (counters[name] || 0) + 1;
+        userCounters[name] = (userCounters[name] || 0) + 1;
+        totalTracked++;
+        updateFirebaseBadge();
+        scheduleFlush();
+      }
+
+      function scheduleFlush() {
+        if (flushTimer) return;
+        flushTimer = setTimeout(() => { flushTimer = null; flush(); }, 5000);
+      }
+
+      async function flush(force = false) {
+        const api = window.meteoFirebase;
+        if (!api || !api.ready || !api.uid) return;
+        if (!queue.length && !Object.keys(counters).length && !pendingDau && !pendingNew) return;
+        if (!force && Date.now() - lastFlushAt < 2000) return;
+
+        const dateKey = localDateKey();
+        const events = queue.splice(0);
+        const countersSnap = { ...counters }; counters = {};
+        const userSnap = { ...userCounters }; userCounters = {};
+        const samplesSnap = samples.splice(0);
+        const wasDau = pendingDau; pendingDau = false;
+        const wasNew = pendingNew; pendingNew = false;
+
+        try {
+          if (events.length) await api.flushEvents(api.uid, events);
+          if (Object.keys(countersSnap).length) {
+            await api.bumpAggregates(dateKey, countersSnap);
+            await api.bumpUserDaily(api.uid, dateKey, userSnap);
+          }
+          if (samplesSnap.length) {
+            const sums = {
+              samples: samplesSnap.length,
+              sumTemp:     samplesSnap.reduce((a, s) => a + (s.t   ?? 0), 0),
+              sumAqi:      samplesSnap.reduce((a, s) => a + (s.aqi ?? 0), 0),
+              sumHumidity: samplesSnap.reduce((a, s) => a + (s.rh  ?? 0), 0),
+              sumWind:     samplesSnap.reduce((a, s) => a + (s.ws  ?? 0), 0)
+            };
+            await api.bumpWeatherAggregate(dateKey, sums);
+          }
+          if (wasDau) await api.markDau(dateKey, api.uid);
+          if (wasNew) await api.markNewUser(dateKey, api.uid);
+          lastFlushAt = Date.now();
+          totalFlushed += events.length;
+          lastFlushOk = true;
+          console.log(`[analytics] flush ✓ events=${events.length} counters=${Object.keys(countersSnap).length} samples=${samplesSnap.length}`);
+        } catch (e) {
+          console.error('[analytics] flush failed', e);
+          lastFlushOk = false;
+          // возврат в очередь при ошибке, чтобы не потерять
+          if (events.length) queue.unshift(...events);
+          for (const [k, v] of Object.entries(countersSnap)) counters[k] = (counters[k] || 0) + v;
+          for (const [k, v] of Object.entries(userSnap)) userCounters[k] = (userCounters[k] || 0) + v;
+          if (samplesSnap.length) samples.unshift(...samplesSnap);
+          if (wasDau) pendingDau = true;
+          if (wasNew) pendingNew = true;
+        }
+        updateFirebaseBadge();
+      }
+
+      async function waitForFirebase(maxWaitMs = 8000) {
+        const start = Date.now();
+        while (Date.now() - start < maxWaitMs) {
+          if (window.meteoFirebase?.ready) return true;
+          await new Promise(r => setTimeout(r, 100));
+        }
+        return false;
+      }
+
+      async function init() {
+        if (initialized) return;
+        if (isOptedOut()) {
+          console.log('[analytics] opted out');
+          return;
+        }
+
+        const ok = await waitForFirebase(8000);
+        if (!ok) {
+          console.warn('[analytics] Firebase not ready — analytics disabled');
+          return;
+        }
+
+        const api = window.meteoFirebase;
+        const sess = getSession();
+        sessionId    = sess.id;
+        sessionStart = sess.start;
+        initialized  = true;
+
+        const uid = api.uid;
+
+        // profile
+        try {
+          const profile = {
+            ...detectDevice(),
+            firstSeenAt: Date.now(),
+            lastSeenAt: Date.now(),
+            uid
+          };
+          await api.saveUserProfile(uid, profile);
+          console.log('[analytics] profile saved');
+        } catch (e) { console.error('[analytics] profile', e); }
+
+        // acquisition (first touch)
+        const acq = collectFirstTouch();
+        try { await api.saveAcquisition(uid, acq); } catch {}
+
+        // DAU + new user
+        pendingDau = true;
+        let isNewUser = false;
+        try {
+          if (!localStorage.getItem(SEEN_KEY)) {
+            localStorage.setItem(SEEN_KEY, '1');
+            pendingNew = true;
+            isNewUser = true;
+          }
+        } catch {}
+
+        // replay pre-init queue AFTER first_open + session_start
+        if (isNewUser) {
+          track('first_open', {
+            source: acq.utm_source || (acq.referrer ? 'referral' : 'direct'),
+            referrer: acq.referrer,
+            landing: acq.landingPath
+          });
+        }
+        track('session_start', { resumed: false });
+
+        const pendingEvents = preInitQueue.splice(0);
+        for (const p of pendingEvents) track(p.name, p.params);
+
+        // periodic + lifecycle flushes
+        window.addEventListener('pagehide', () => flush(true));
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flush(true);
+        });
+        setInterval(() => flush(), 15000);
+        setInterval(() => api.touchLastSeen(uid).catch(() => {}), 60000);
+
+        console.log('[analytics] initialized');
+        updateFirebaseBadge();
+      }
+
+      function updateWeatherSnapshot() {
+        const cur = state.weather?.current;
+        if (!cur) return;
+
+        const a = state.air?.current;
+        if (samples.length < 100) {
+          samples.push({
+            t: cur.temperature_2m,
+            aqi: a?.european_aqi ?? null,
+            rh: cur.relative_humidity_2m,
+            ws: cur.wind_speed_10m
+          });
+        }
+
+        const api = window.meteoFirebase;
+        if (!api?.ready || !api.uid) return;
+
+        const info = weatherInfo(cur.weather_code, cur.is_day);
+        const snap = {
+          city: state.city,
+          country: state.country,
+          lat: +state.lat.toFixed(4),
+          lon: +state.lon.toFixed(4),
+          tz: state.weather.timezone,
+          temp: cur.temperature_2m,
+          feels: cur.apparent_temperature,
+          code: cur.weather_code,
+          desc: info.desc,
+          humidity: cur.relative_humidity_2m,
+          wind: cur.wind_speed_10m,
+          windDir: cur.wind_direction_10m,
+          pressure: cur.pressure_msl,
+          cloud: cur.cloud_cover,
+          isDay: cur.is_day,
+          aqi: a?.european_aqi ?? null,
+          pm25: a?.pm2_5 ?? null,
+          updatedAt: Date.now()
+        };
+        api.saveWeatherSnapshot(api.uid, snap).catch(() => {});
+      }
+
+      function optOut() {
+        try { localStorage.setItem(OPT_KEY, '1'); } catch {}
+        flush(true).catch(() => {});
+      }
+      function optIn() {
+        try { localStorage.removeItem(OPT_KEY); } catch {}
+      }
+
+      function getStats() {
+        return {
+          initialized,
+          tracked: totalTracked,
+          flushed: totalFlushed,
+          queued: queue.length,
+          preInitQueued: preInitQueue.length,
+          lastFlushOk,
+          sessionId,
+          optedOut: isOptedOut()
+        };
+      }
+
+      return { init, track, flush, updateWeatherSnapshot, optOut, optIn, getStats };
+    })();
+    window.meteoAnalytics = Analytics;
 
     // ================= WMO MAP =================
     function weatherInfo(code, isDay = 1) {
@@ -1050,6 +1491,13 @@
         const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ru&format=json`);
         const data = await res.json();
         const items = data.results || [];
+
+        Analytics.track('city_search', {
+          query_length: q.length,
+          results: items.length,
+          found: items.length > 0
+        });
+
         if (!items.length) {
           searchResults.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400">Ничего не найдено</div>`;
         } else {
@@ -1064,10 +1512,11 @@
       } catch (err) { console.error(err); }
     }
 
-    function pickCity(lat, lon, city, country) {
+    function pickCity(lat, lon, city, country, source = 'search') {
       searchResults.classList.add('hidden');
       searchInput.value = `${city}, ${country}`;
       loadWeather(lat, lon, city, country);
+      Analytics.track('city_select', { city, country, source });
     }
 
     // ================= GEOLOCATION =================
@@ -1084,10 +1533,13 @@
           country = d.countryName || '';
         } catch (e) {}
         searchInput.value = country ? `${city}, ${country}` : city;
+        Analytics.track('geolocation_use', { success: true });
         loadWeather(lat, lon, city, country);
+        Analytics.track('city_select', { city, country, source: 'geo' });
       }, (err) => {
         console.warn(err);
         document.getElementById('liveStatus').textContent = 'Доступ к геолокации запрещён';
+        Analytics.track('geolocation_use', { success: false, reason: String(err?.code || 'unknown') });
         alert('Не удалось получить доступ к геолокации. Выберите город вручную.');
       }, { enableHighAccuracy: true, timeout: 8000 });
     }
@@ -1125,12 +1577,15 @@
         const mRes = results[3].status === 'fulfilled' ? results[3].value : null;
         const kRes = results[4].status === 'fulfilled' ? results[4].value : null;
 
-        if (wRes && !wRes.ok) {
-          try { console.error('Forecast API error:', await wRes.clone().json()); } catch (e) {}
-        }
-        if (aRes && !aRes.ok) {
-          try { console.error('Air API error:', await aRes.clone().json()); } catch (e) {}
-        }
+        const checkRes = (res, name) => {
+          if (!res) { Analytics.track('api_error', { endpoint: name, status: 'no_response' }); return; }
+          if (!res.ok) { Analytics.track('api_error', { endpoint: name, status: res.status }); }
+        };
+        checkRes(wRes, 'forecast');
+        checkRes(aRes, 'air');
+        checkRes(fRes, 'flood');
+        checkRes(mRes, 'marine');
+        checkRes(kRes, 'kp');
 
         state.weather = wRes && wRes.ok ? await wRes.json() : null;
         state.air = aRes && aRes.ok ? await aRes.json() : null;
@@ -1164,8 +1619,14 @@
 
         state.previewHourIndex = 0;
         if (state.weather) {
+          Analytics.updateWeatherSnapshot();
           renderAll();
           saveToFirebase();
+          Analytics.track('forecast_view', {
+            city: state.city,
+            country: state.country,
+            days: 7
+          });
         }
 
         const now = new Date();
@@ -1173,6 +1634,7 @@
       } catch (err) {
         console.error('Weather load error:', err);
         document.getElementById('liveStatus').textContent = 'Ошибка загрузки данных';
+        Analytics.track('api_error', { endpoint: 'loadWeather', status: 'exception', message: String(err?.message || err).slice(0, 80) });
       } finally {
         refreshIcon.classList.remove('spin');
       }
@@ -1482,6 +1944,7 @@
           : 'px-2 py-0.5 rounded-full text-[10px] bg-white/10 text-slate-300 hover:bg-white/20';
       });
       renderChart();
+      Analytics.track('chart_mode_switch', { mode });
     }
 
     function renderChart() {
@@ -1540,9 +2003,18 @@
 
     // ================= HOUR PREVIEW =================
     const hourSlider = document.getElementById('hourSlider');
-    hourSlider.addEventListener('input', (e) => renderHourPreview(Number(e.target.value)));
+    let hourTrackTimer = null;
+    hourSlider.addEventListener('input', (e) => {
+      const offset = Number(e.target.value);
+      renderHourPreview(offset);
+      clearTimeout(hourTrackTimer);
+      hourTrackTimer = setTimeout(() => {
+        Analytics.track('hour_slider_use', { offset });
+      }, 800);
+    });
 
     function renderHourPreview(offset) {
+      state.previewHourIndex = offset;
       const w = state.weather;
       if (!w) return;
       const nowIso = w.current.time.slice(0, 13);
@@ -1579,6 +2051,7 @@
       localStorage.setItem('nex_unit', state.unit);
       document.getElementById('unitBadge').textContent = `°${state.unit}`;
       renderAll();
+      Analytics.track('unit_toggle', { new_unit: state.unit });
     }
 
     // ================= POLLEN =================
@@ -1966,10 +2439,38 @@
       }
     }
 
+    // ================= SECTION VIEW TRACKING =================
+    (function setupViewTracking() {
+      const map = {
+        meteoSection:    'meteo_section_view',
+        airCard:         'air_quality_view',
+        extendedSection: 'extended_section_view',
+        hourlySection:   'hourly_section_view',
+        forecastSection: 'forecast_section_view'
+      };
+      const seen = new Set();
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          const id = entry.target.id;
+          if (entry.isIntersecting && !seen.has(id)) {
+            seen.add(id);
+            Analytics.track(map[id] || 'section_view', { section: id });
+          }
+        });
+      }, { threshold: 0.35 });
+
+      Object.keys(map).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) io.observe(el);
+      });
+    })();
+
     // ================= INIT =================
     (function init() {
       document.getElementById('unitBadge').textContent = `°${state.unit}`;
       updateFirebaseBadge();
+      Analytics.init();
+
       const saved = localStorage.getItem('nex_geo');
       if (saved) {
         try {
