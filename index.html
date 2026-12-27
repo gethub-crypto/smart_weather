@@ -37,9 +37,9 @@
     const api = {
       app, db, auth,
       ready: false,
-      uid: null,          // == stableId (используется всем остальным кодом)
-      stableId: null,     // стабильный ID для БД
-      firebaseUid: null,  // анонимный Firebase UID (только для сессии)
+      uid: null,
+      stableId: null,
+      firebaseUid: null,
       isTelegramUser: false,
       saveWeather: null,
       saveHistory: null,
@@ -62,9 +62,6 @@
         const result = await signInAnonymously(auth);
         const user = result.user;
 
-        // === STABLE ID для кросс-девайс синхронизации ===
-        // Приоритет: Telegram user.id > Firebase anonymous UID
-        // Один и тот же Telegram-пользователь с любых устройств → один и тот же путь в БД.
         const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
         const stableId = tgUser?.id ? `tg_${tgUser.id}` : user.uid;
         const isTelegramUser = !!tgUser?.id;
@@ -72,7 +69,7 @@
         api.firebaseUid    = user.uid;
         api.stableId       = stableId;
         api.isTelegramUser = isTelegramUser;
-        api.uid            = stableId; // обратная совместимость — весь код ниже использует api.uid
+        api.uid            = stableId;
 
         await set(ref(db, "test/" + stableId), {
           message: "NexHome Weather connected!",
@@ -92,7 +89,6 @@
 
         api.ready = true;
 
-        // === Все пути используют stableId ===
         api.saveWeather = async (payload) => {
           const path = `weather/${stableId}/latest`;
           await set(ref(db, path), { ...payload, savedAt: Date.now() });
@@ -319,6 +315,10 @@
             <i class="fa-solid fa-temperature-half w-5 text-center"></i>
             <span class="hidden lg:inline">°C / °F</span>
           </button>
+          <button onclick="Notif.demo()" class="w-full nav-item flex items-center justify-center lg:justify-start gap-3 px-3 py-3 rounded-2xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition">
+            <i class="fa-solid fa-bell w-5 text-center text-amber-400"></i>
+            <span class="hidden lg:inline">Тест алертов</span>
+          </button>
         </nav>
       </div>
 
@@ -355,6 +355,14 @@
           <button onclick="loadWeather(state.lat, state.lon, state.city, state.country)" class="w-11 h-11 rounded-2xl glass flex items-center justify-center text-slate-300 hover:text-orange-400 transition flex-shrink-0" title="Обновить">
             <i id="refreshIcon" class="fa-solid fa-rotate-right"></i>
           </button>
+
+          <!-- BELL: вкл/выкл оповещений -->
+          <button id="notifBtn" onclick="Notif.toggle()"
+                  class="w-11 h-11 rounded-2xl glass flex items-center justify-center text-slate-300 hover:text-orange-400 transition flex-shrink-0"
+                  title="Оповещения о погоде">
+            <i id="notifIcon" class="fa-solid fa-bell-slash"></i>
+          </button>
+
           <div class="glass rounded-2xl px-2 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-3">
             <div id="userAvatar"
                  class="w-9 h-9 rounded-full bg-orange-500/20 border border-orange-400/40 flex items-center justify-center text-orange-300 overflow-hidden flex-shrink-0">
@@ -367,6 +375,9 @@
           </div>
         </div>
       </header>
+
+      <!-- ALERT BANNER (активные оповещения) -->
+      <div id="alertBanner" class="hidden"></div>
 
       <!-- Quick City Presets -->
       <div class="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
@@ -1020,8 +1031,8 @@
     // ================= FIREBASE STATE (UI) =================
     const fb = {
       ready: false,
-      uid: null,          // stableId
-      firebaseUid: null,  // anon Firebase UID
+      uid: null,
+      firebaseUid: null,
       isTelegram: false,
       saves: 0,
       lastSaveAt: null,
@@ -1095,7 +1106,7 @@
       const gradient = type === "success"
         ? "from-emerald-700/95 to-emerald-900/95 border-emerald-400/50"
         : "from-red-700/95 to-red-900/95 border-red-400/50";
-      toast.className = `fixed bottom-6 right-6 z-[100] rounded-2xl px-4 py-3 text-sm flex items-center gap-2.5 border backdrop-blur-xl bg-gradient-to-br ${gradient} shadow-2xl transition-all duration-300`;
+      toast.className = `fixed bottom-6 right-6 z-[100] rounded-2xl px-4 py-3 text-sm flex items-center gap-2.5 border backdrop-blur-xl bg-gradient-to-br ${gradient} shadow-2xl transition-all duration-300 max-w-[90vw] sm:max-w-md`;
       toast.style.opacity = "0";
       toast.style.transform = "translateY(12px)";
       toast.innerHTML = `
@@ -1111,7 +1122,7 @@
         toast.style.opacity = "0";
         toast.style.transform = "translateY(12px)";
         setTimeout(() => toast.remove(), 350);
-      }, 2800);
+      }, 3200);
     }
 
     async function saveToFirebase() {
@@ -1142,7 +1153,6 @@
           forecastMin: daily?.temperature_2m_min?.[0] ?? null,
           rainProb:    daily?.precipitation_probability_max?.[0] ?? null,
           unit:        state.unit,
-          // Идентификация пользователя (для отладки)
           tgUserId:    TelegramWebApp.user?.id ?? null,
           firebaseUid: fb.firebaseUid ?? null,
           stableId:    fb.uid ?? null
@@ -1566,6 +1576,258 @@
       return { init, track, flush, updateWeatherSnapshot, optOut, optIn, getStats };
     })();
     window.meteoAnalytics = Analytics;
+
+    // ================= NOTIFICATIONS & ALERTS =================
+    const Notif = (() => {
+      const SETTINGS_KEY = 'nex_notif_settings';
+      const HISTORY_KEY  = 'nex_notif_history';
+      const COOLDOWN_MS  = 30 * 60 * 1000;
+      const lastFired    = {};
+
+      let settings = {
+        enabled: false,
+        rain: true, storm: true, wind: true, temp: true,
+        uv: true, pressure: true, air: true, frost: true
+      };
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          if (raw) settings = { ...settings, ...JSON.parse(raw) };
+        } catch {}
+        updateBell();
+        return settings;
+      }
+      function saveSettings() {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+      }
+
+      function updateBell() {
+        const icon = document.getElementById('notifIcon');
+        const btn  = document.getElementById('notifBtn');
+        if (!icon) return;
+        const on = settings.enabled && ('Notification' in window) && Notification.permission === 'granted';
+        icon.className = on ? 'fa-solid fa-bell text-orange-400' : 'fa-solid fa-bell-slash';
+        btn?.classList.toggle('border-orange-400/50', on);
+      }
+
+      async function requestPermission() {
+        if (!('Notification' in window)) {
+          showToast('Браузер не поддерживает оповещения', 'error');
+          return false;
+        }
+        if (Notification.permission === 'granted') {
+          settings.enabled = true; saveSettings(); updateBell(); return true;
+        }
+        if (Notification.permission === 'denied') {
+          showToast('Оповещения заблокированы в настройках браузера', 'error');
+          return false;
+        }
+        const perm = await Notification.requestPermission();
+        const ok = perm === 'granted';
+        settings.enabled = ok;
+        saveSettings();
+        updateBell();
+        if (ok) showToast('Оповещения включены ✓');
+        Analytics.track('notifications_toggle', { enabled: ok });
+        return ok;
+      }
+
+      function toggle() {
+        if (settings.enabled) {
+          settings.enabled = false; saveSettings(); updateBell();
+          showToast('Оповещения выключены');
+          Analytics.track('notifications_toggle', { enabled: false });
+          return;
+        }
+        requestPermission();
+      }
+
+      function vibrate(pattern = [100, 50, 100]) {
+        const tg = window.Telegram?.WebApp;
+        if (tg?.HapticFeedback) {
+          try { tg.HapticFeedback.notificationOccurred('warning'); } catch {}
+        }
+        if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch {} }
+      }
+
+      function fire(alert) {
+        if (!settings.enabled) return;
+        if (settings[alert.type] === false) return;
+
+        const now = Date.now();
+        if (now - (lastFired[alert.id] || 0) < COOLDOWN_MS) return;
+        lastFired[alert.id] = now;
+
+        // 1) In-app toast
+        showToast(`${alert.title} — ${alert.body}`, alert.priority === 'high' ? 'error' : 'success');
+
+        // 2) Вибрация
+        vibrate(alert.priority === 'high' ? [200, 100, 200] : [100]);
+
+        // 3) Browser Notification
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            const n = new Notification(alert.title, {
+              body: alert.body,
+              icon: 'https://cdn-icons-png.flaticon.com/512/1779/1779940.png',
+              tag: alert.id,
+              requireInteraction: alert.priority === 'high'
+            });
+            setTimeout(() => { try { n.close(); } catch {} }, 8000);
+          } catch {}
+        }
+
+        // 4) История
+        try {
+          const hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+          hist.unshift({ ...alert, ts: now });
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(hist.slice(0, 50)));
+        } catch {}
+
+        Analytics.track('alert_fired', { type: alert.type, id: alert.id, priority: alert.priority });
+      }
+
+      // ==== Правила алертов ====
+      function evaluate(w, a, daily) {
+        if (!w?.current) return;
+        const cur = w.current;
+        const alerts = [];
+
+        // Гроза
+        if (cur.weather_code >= 95) {
+          alerts.push({ id: 'storm', type: 'storm', priority: 'high',
+            title: '⛈ Гроза!',
+            body: `${weatherInfo(cur.weather_code).desc}. Ищите укрытие.` });
+        }
+
+        const nowIso = cur.time.slice(0, 13);
+        let idx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+        if (idx < 0) idx = 0;
+
+        // Дождь в ближайший час
+        const nextRain = w.hourly.precipitation_probability?.[idx + 1] ?? 0;
+        if (nextRain >= 70 && cur.weather_code < 51) {
+          alerts.push({ id: 'rain_soon', type: 'rain', priority: 'medium',
+            title: '☔ Скоро дождь',
+            body: `Вероятность осадков в ближайший час: ${Math.round(nextRain)}%` });
+        }
+
+        // Сильный ветер
+        const gust = cur.wind_gusts_10m ?? cur.wind_speed_10m;
+        if (gust >= 55) {
+          alerts.push({ id: 'wind_high', type: 'wind', priority: gust >= 80 ? 'high' : 'medium',
+            title: '🌬 Сильный ветер',
+            body: `Порывы до ${Math.round(gust)} км/ч` });
+        }
+
+        // Экстремальная жара / мороз
+        if (cur.temperature_2m >= 35) {
+          alerts.push({ id: 'heat', type: 'temp', priority: 'high',
+            title: '🔥 Экстремальная жара',
+            body: `${Math.round(cur.temperature_2m)}°C. Пейте воду, избегайте солнца.` });
+        }
+        if (cur.temperature_2m <= -20) {
+          alerts.push({ id: 'cold', type: 'temp', priority: 'high',
+            title: '🥶 Сильный мороз',
+            body: `${Math.round(cur.temperature_2m)}°C. Одевайтесь тепло.` });
+        }
+
+        // Заморозок ночью
+        if (daily?.temperature_2m_min?.[0] < 0 && cur.temperature_2m > 0) {
+          alerts.push({ id: 'frost_night', type: 'frost', priority: 'medium',
+            title: '❄ Ожидается заморозок',
+            body: `Ночью до ${Math.round(daily.temperature_2m_min[0])}°C` });
+        }
+
+        // Высокий УФ
+        const uv = w.hourly.uv_index?.[idx] ?? 0;
+        if (uv >= 8) {
+          alerts.push({ id: 'uv_high', type: 'uv', priority: 'medium',
+            title: '☀ Высокий УФ-индекс',
+            body: `УФ ${uv.toFixed(1)} — используйте SPF` });
+        }
+
+        // Резкое падение давления за 3 часа
+        if (idx >= 3) {
+          const p3   = w.hourly.pressure_msl?.[idx - 3];
+          const pNow = cur.pressure_msl;
+          if (p3 != null && pNow != null && (pNow - p3) <= -5) {
+            alerts.push({ id: 'pressure_drop', type: 'pressure', priority: 'medium',
+              title: '📉 Резкое падение давления',
+              body: `−${Math.abs(pNow - p3).toFixed(1)} гПа за 3 часа. Возможна гроза.` });
+          }
+        }
+
+        // Плохое качество воздуха
+        const aqi = a?.current?.european_aqi ?? 0;
+        if (aqi >= 60) {
+          alerts.push({ id: 'aqi_bad', type: 'air', priority: aqi >= 80 ? 'high' : 'medium',
+            title: '🌫 Плохое качество воздуха',
+            body: `EU AQI ${Math.round(aqi)}. Ограничьте время на улице.` });
+        }
+
+        alerts.forEach(fire);
+        renderAlertBanner(alerts);
+      }
+
+      function renderAlertBanner(alerts) {
+        const el = document.getElementById('alertBanner');
+        if (!el) return;
+        if (!alerts.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+        const top = alerts[0];
+        el.classList.remove('hidden');
+        el.innerHTML = `
+          <div class="flex items-center gap-3 px-4 py-3 rounded-2xl border backdrop-blur-xl
+                      ${top.priority === 'high'
+                        ? 'bg-red-950/80 border-red-500/50'
+                        : 'bg-amber-950/80 border-amber-500/50'}">
+            <i class="fa-solid ${top.priority === 'high'
+              ? 'fa-triangle-exclamation text-red-400'
+              : 'fa-bell text-amber-400'}"></i>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold">${top.title}</p>
+              <p class="text-[11px] text-slate-300">${top.body}</p>
+            </div>
+            <button onclick="document.getElementById('alertBanner').classList.add('hidden')"
+                    class="text-slate-400 hover:text-white">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>`;
+      }
+
+      // ==== Демо-примеры (для теста) ====
+      function demo() {
+        // Сбрасываем cooldown для демо, чтобы можно было жать многократно
+        Object.keys(lastFired).forEach(k => { if (k.startsWith('demo_')) delete lastFired[k]; });
+
+        const samples = [
+          { id: 'demo_rain', type: 'rain', priority: 'medium',
+            title: '☔ Скоро дождь', body: 'Вероятность осадков в ближайший час: 82%' },
+          { id: 'demo_storm', type: 'storm', priority: 'high',
+            title: '⛈ Гроза!', body: 'Сильная гроза с градом. Ищите укрытие.' },
+          { id: 'demo_wind', type: 'wind', priority: 'medium',
+            title: '🌬 Сильный ветер', body: 'Порывы до 68 км/ч' },
+          { id: 'demo_uv', type: 'uv', priority: 'medium',
+            title: '☀ Высокий УФ-индекс', body: 'УФ 9.2 — используйте SPF' },
+          { id: 'demo_aqi', type: 'air', priority: 'high',
+            title: '🌫 Плохое качество воздуха', body: 'EU AQI 84. Ограничьте время на улице.' }
+        ];
+
+        settings.enabled = true; saveSettings(); updateBell();
+
+        samples.forEach((s, i) => setTimeout(() => fire(s), i * 1200));
+        renderAlertBanner(samples);
+
+        Analytics.track('notifications_demo');
+        showToast('Демо: 5 алертов запущено (≈6 сек)');
+      }
+
+      loadSettings();
+
+      return { toggle, requestPermission, evaluate, fire, demo, loadSettings, get settings() { return settings; } };
+    })();
+    window.Notif = Notif;
 
     // ================= WMO MAP =================
     function weatherInfo(code, isDay = 1) {
@@ -2046,6 +2308,9 @@
       renderEnvironment();
       renderComfort();
       renderMeteo();
+
+      // Оценить алерты (после того как все данные отрисованы)
+      try { Notif.evaluate(w, a, daily); } catch (e) { console.warn('alert eval', e); }
     }
 
     function renderAdvice(t, feels, rainProb, wind, uv) {
@@ -2312,61 +2577,54 @@
       let fireProxy = 0;
       if (fT > 25) fireProxy += 1;
       if (fT > 30) fireProxy += 1;
+      if (fT > 35) fireProxy += 1;
       if (fRH < 40) fireProxy += 1;
       if (fRH < 25) fireProxy += 1;
-      if (fV > 15) fireProxy += 1;
-      if (fV > 30) fireProxy += 1;
-      const fireText = fireProxy.toFixed(0);
-      let fireClass = 'text-emerald-300';
-      if (fireProxy >= 3) fireClass = 'text-amber-300';
-      if (fireProxy >= 4) fireClass = 'text-orange-400';
-      if (fireProxy >= 5) fireClass = 'text-red-400';
+      if (fV > 20) fireProxy += 1;
+      if (fV > 40) fireProxy += 1;
+      let fireText = 'Низкий', fireClass = 'text-emerald-300';
+      if (fireProxy >= 3) { fireText = 'Умеренный'; fireClass = 'text-amber-300'; }
+      if (fireProxy >= 5) { fireText = 'Высокий'; fireClass = 'text-orange-400'; }
+      if (fireProxy >= 6) { fireText = 'Критический'; fireClass = 'text-red-400'; }
 
-      const aod = state.air?.current?.aerosol_optical_depth;
-      const aodText = aod != null ? aod.toFixed(2) : '—';
-      let aodClass = 'text-emerald-300';
-      if (aod != null && aod > 0.3) aodClass = 'text-amber-300';
-      if (aod != null && aod > 0.6) aodClass = 'text-orange-400';
+      let floodText = '—', floodClass = 'text-slate-300';
+      if (state.flood?.daily?.river_discharge?.[0] != null) {
+        const rd = state.flood.daily.river_discharge[0];
+        floodText = `${rd.toFixed(1)} м³/с`;
+        floodClass = 'text-sky-300';
+      }
 
-      const flood = state.flood?.daily?.river_discharge?.[0];
-      const floodText = flood != null ? `${flood.toFixed(1)} m³/s` : '—';
+      let waveText = '—', waveClass = 'text-slate-300';
+      if (state.marine?.current?.wave_height != null) {
+        waveText = `${state.marine.current.wave_height.toFixed(1)} м`;
+        waveClass = 'text-cyan-300';
+      }
 
-      const marine = state.marine?.current;
-      const waveText = marine?.wave_height != null ? `${marine.wave_height.toFixed(1)} м` : '—';
-      const waterTemp = marine?.sea_surface_temperature != null ? fmtTemp(marine.sea_surface_temperature) : '—';
-
-      document.getElementById('envGrid').innerHTML = `
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Kp геомагн.</p>
+      const grid = document.getElementById('envGrid');
+      grid.innerHTML = `
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Kp</p>
           <p class="text-sm font-bold ${kpClass}">${kpText}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">CAPE (грозы)</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">CAPE</p>
           <p class="text-sm font-bold ${capeClass}">${capeText}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Lifted Index</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Lifted Index</p>
           <p class="text-sm font-bold ${liClass}">${liText}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Пожар. риск</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Fire</p>
           <p class="text-sm font-bold ${fireClass}">${fireText}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">AOD (аэрозоль)</p>
-          <p class="text-sm font-bold ${aodClass}">${aodText}</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Вода</p>
+          <p class="text-sm font-bold ${floodClass}">${floodText}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Река (расход)</p>
-          <p class="text-sm font-bold text-sky-300">${floodText}</p>
-        </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Волна</p>
-          <p class="text-sm font-bold text-cyan-300">${waveText}</p>
-        </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Вода</p>
-          <p class="text-sm font-bold text-teal-300">${waterTemp}</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Волны</p>
+          <p class="text-sm font-bold ${waveClass}">${waveText}</p>
         </div>
       `;
     }
@@ -2380,231 +2638,226 @@
       const RH = cur.relative_humidity_2m;
       const V = cur.wind_speed_10m;
 
-      const humidex   = calcHumidex(T, RH);
-      const wetBulb   = calcWetBulb(T, RH);
-      const heatIdx   = calcHeatIndex(T, RH);
+      const humidex = calcHumidex(T, RH);
+      const heatIdx = calcHeatIndex(T, RH);
       const windChill = calcWindChill(T, V);
+      const wetBulb = calcWetBulb(T, RH);
 
-      let humidexClass = 'text-emerald-300';
-      if (humidex > 30) humidexClass = 'text-amber-300';
-      if (humidex > 40) humidexClass = 'text-orange-400';
-      if (humidex > 45) humidexClass = 'text-red-400';
+      let ventText = 'Можно открыть', ventClass = 'text-emerald-300';
+      if (T < 5) { ventText = 'Закрыто (холодно)'; ventClass = 'text-sky-300'; }
+      else if (T > 28) { ventText = 'Закрыто (жара)'; ventClass = 'text-amber-300'; }
+      else if (RH > 75) { ventText = 'Осторожно (влажно)'; ventClass = 'text-amber-300'; }
+      else if ((state.air?.current?.european_aqi ?? 0) >= 60) { ventText = 'Не рекомендуется (AQI)'; ventClass = 'text-orange-400'; }
 
-      let wetBulbClass = 'text-emerald-300';
-      if (wetBulb > 21) wetBulbClass = 'text-amber-300';
-      if (wetBulb > 25) wetBulbClass = 'text-red-400';
+      const hxColor = humidex > 40 ? 'text-red-400' : humidex > 30 ? 'text-orange-400' : 'text-emerald-300';
 
-      let ventAdvice = 'Можно проветрить', ventColor = 'text-emerald-300';
-      if (Math.abs(T - 21) > 6) { ventAdvice = 'Не рекомендуется'; ventColor = 'text-amber-300'; }
-      if (RH > 75) { ventAdvice = 'Влажно — не открывать'; ventColor = 'text-orange-400'; }
-
-      document.getElementById('comfortGrid').innerHTML = `
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Humidex</p>
-          <p class="text-sm font-bold ${humidexClass}">${humidex.toFixed(1)}</p>
+      const grid = document.getElementById('comfortGrid');
+      grid.innerHTML = `
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Humidex</p>
+          <p class="text-sm font-bold ${hxColor}">${humidex.toFixed(1)}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Wet-bulb</p>
-          <p class="text-sm font-bold ${wetBulbClass}">${wetBulb.toFixed(1)}°</p>
-        </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Heat Index</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Heat Index</p>
           <p class="text-sm font-bold text-amber-300">${heatIdx != null ? heatIdx.toFixed(1) + '°' : '—'}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2">
-          <p class="text-[9px] text-slate-400">Wind Chill</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Wind Chill</p>
           <p class="text-sm font-bold text-sky-300">${windChill != null ? windChill.toFixed(1) + '°' : '—'}</p>
         </div>
-        <div class="rounded-xl bg-white/5 p-2 col-span-2">
-          <p class="text-[9px] text-slate-400">Проветривание окон</p>
-          <p class="text-sm font-bold ${ventColor}">${ventAdvice}</p>
+        <div class="rounded-xl bg-white/5 p-2 text-center">
+          <p class="text-[9px] text-slate-400 mb-0.5">Wet-Bulb</p>
+          <p class="text-sm font-bold text-cyan-300">${wetBulb.toFixed(1)}°</p>
+        </div>
+        <div class="rounded-xl bg-white/5 p-2 text-center col-span-2">
+          <p class="text-[9px] text-slate-400 mb-0.5">Проветривание</p>
+          <p class="text-sm font-bold ${ventClass}">${ventText}</p>
         </div>
       `;
     }
 
-    // ================= METEO SENSITIVITY =================
+    // ================= METEOSENSITIVE =================
     function renderMeteo() {
       const w = state.weather;
       if (!w) return;
       const cur = w.current;
       const nowIso = cur.time.slice(0, 13);
-      let idxNow = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
-      if (idxNow < 0) idxNow = 0;
+      let idx = w.hourly.time.findIndex(t => t.slice(0, 13) >= nowIso);
+      if (idx < 0) idx = 0;
 
-      const idx24 = Math.max(0, idxNow - 24);
-      const idx12 = Math.max(0, idxNow - 12);
+      const idx24 = Math.max(0, idx - 24);
+      let dP24 = null;
+      if (w.hourly.pressure_msl && w.hourly.pressure_msl[idx] != null && w.hourly.pressure_msl[idx24] != null) {
+        dP24 = w.hourly.pressure_msl[idx] - w.hourly.pressure_msl[idx24];
+      }
 
-      const pNow = cur.pressure_msl ?? 1013.25;
-      const p24  = w.hourly.pressure_msl?.[idx24] ?? pNow;
-      const dP24 = pNow - p24;
+      let dT24 = null;
+      if (w.hourly.temperature_2m && w.hourly.temperature_2m[idx] != null && w.hourly.temperature_2m[idx24] != null) {
+        dT24 = w.hourly.temperature_2m[idx] - w.hourly.temperature_2m[idx24];
+      }
 
-      const tNow = cur.temperature_2m;
-      const t24  = w.hourly.temperature_2m?.[idx24] ?? tNow;
-      const dT24 = tNow - t24;
-
+      const pNow = cur.pressure_msl ?? cur.surface_pressure ?? 1013.25;
       const pDev = pNow - 1013.25;
 
-      const wdNow = cur.wind_direction_10m;
-      const wd12  = w.hourly.wind_direction_10m?.[idx12] ?? wdNow;
-      let wdDiff = Math.abs(wdNow - wd12);
-      if (wdDiff > 180) wdDiff = 360 - wdDiff;
+      let windShift = null;
+      const idx12 = Math.max(0, idx - 12);
+      if (w.hourly.wind_direction_10m && w.hourly.wind_direction_10m[idx] != null && w.hourly.wind_direction_10m[idx12] != null) {
+        let diff = w.hourly.wind_direction_10m[idx] - w.hourly.wind_direction_10m[idx12];
+        while (diff > 180) diff -= 360;
+        while (diff < -180) diff += 360;
+        windShift = diff;
+      }
 
-      // ===== Risk index =====
-      let risk = 0;
+      let score = 0;
       const factors = [];
+      const alerts = [];
 
-      if (Math.abs(dP24) > 3)  { risk += 1; factors.push(`Δ давления ${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)} гПа`); }
-      if (Math.abs(dP24) > 6)  { risk += 1; }
-      if (Math.abs(dP24) > 10) { risk += 1; }
+      if (dP24 != null) {
+        const absDp = Math.abs(dP24);
+        if (absDp > 10) { score += 3; factors.push({ icon: 'fa-arrow-down', text: `ΔP ${dP24.toFixed(1)} гПа — сильное падение`, color: 'text-red-400' }); }
+        else if (absDp > 5) { score += 2; factors.push({ icon: 'fa-arrow-down', text: `ΔP ${dP24.toFixed(1)} гПа — умеренное падение`, color: 'text-amber-400' }); }
+        else if (absDp > 2) { score += 1; factors.push({ icon: 'fa-gauge', text: `ΔP ${dP24.toFixed(1)} гПа — небольшое изменение`, color: 'text-sky-300' }); }
+      }
 
-      if (Math.abs(pDev) > 15) { risk += 1; }
-      if (Math.abs(pDev) > 30) { risk += 1; }
+      if (dT24 != null) {
+        const absDt = Math.abs(dT24);
+        if (absDt > 8) { score += 2; factors.push({ icon: 'fa-temperature-half', text: `ΔT ${dT24.toFixed(1)}°C — резкий перепад`, color: 'text-amber-400' }); }
+        else if (absDt > 4) { score += 1; factors.push({ icon: 'fa-temperature-half', text: `ΔT ${dT24.toFixed(1)}°C — заметное изменение`, color: 'text-sky-300' }); }
+      }
 
-      if (Math.abs(dT24) > 8)  { risk += 1; factors.push(`Δ t° ${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°`); }
-      if (Math.abs(dT24) > 15) { risk += 1; }
+      const gust = cur.wind_gusts_10m ?? cur.wind_speed_10m;
+      if (gust >= 60) { score += 2; factors.push({ icon: 'fa-wind', text: `Порывы ${Math.round(gust)} км/ч`, color: 'text-orange-400' }); }
+      else if (gust >= 40) { score += 1; factors.push({ icon: 'fa-wind', text: `Порывы ${Math.round(gust)} км/ч`, color: 'text-amber-300' }); }
 
-      if (cur.relative_humidity_2m > 80) { risk += 0.5; factors.push('Высокая влажность'); }
-      if (cur.relative_humidity_2m < 30) { risk += 0.5; factors.push('Низкая влажность'); }
-
-      if (cur.wind_speed_10m > 10) { risk += 1; factors.push(`Ветер ${Math.round(cur.wind_speed_10m)} км/ч`); }
-      if (cur.wind_speed_10m > 20) { risk += 1; }
-
-      if (wdDiff > 90) { risk += 1; factors.push('Резкий сдвиг ветра'); }
+      if (windShift != null && Math.abs(windShift) >= 90) {
+        score += 1;
+        factors.push({ icon: 'fa-rotate', text: `Сдвиг ветра ${Math.round(windShift)}° за 12ч`, color: 'text-sky-300' });
+      }
 
       if (state.kp != null && state.kp >= 5) {
-        risk += 2;
-        factors.push(`Геомагнитная буря Kp=${state.kp.toFixed(1)}`);
+        score += 2;
+        factors.push({ icon: 'fa-magnet', text: `Kp ${state.kp.toFixed(1)} — геомагнитная буря`, color: 'text-purple-400' });
+      } else if (state.kp != null && state.kp >= 4) {
+        score += 1;
+        factors.push({ icon: 'fa-magnet', text: `Kp ${state.kp.toFixed(1)} — возбуждённое поле`, color: 'text-purple-300' });
       }
 
       const aqi = state.air?.current?.european_aqi ?? 0;
-      if (aqi > 40) { risk += 1; factors.push(`AQI ${Math.round(aqi)}`); }
-      if (aqi > 60) { risk += 1; }
+      if (aqi >= 60) { score += 1; factors.push({ icon: 'fa-leaf', text: `AQI ${Math.round(aqi)} — загрязнённый воздух`, color: 'text-orange-400' }); }
 
-      const cape = w.hourly.cape?.[idxNow];
-      if (cape != null && cape > 1500) { risk += 1; factors.push('Высокая конвекция (CAPE)'); }
+      const rh = cur.relative_humidity_2m;
+      if (rh >= 85) { score += 1; factors.push({ icon: 'fa-droplet', text: `Влажность ${rh}% — душно`, color: 'text-sky-300' }); }
 
-      risk = Math.min(10, Math.max(0, risk));
-      const riskRounded = Math.round(risk * 10) / 10;
+      if (cur.weather_code >= 95) { score += 3; factors.push({ icon: 'fa-cloud-bolt', text: 'Гроза — сильный фактор', color: 'text-red-400' }); }
 
-      let label = 'Низкий', color = '#34d399', textColor = 'text-emerald-300';
-      if (riskRounded >= 3)  { label = 'Умеренный';   color = '#facc15'; textColor = 'text-amber-300'; }
-      if (riskRounded >= 5)  { label = 'Повышенный';  color = '#fb923c'; textColor = 'text-orange-400'; }
-      if (riskRounded >= 7)  { label = 'Высокий';     color = '#f87171'; textColor = 'text-red-400'; }
-      if (riskRounded >= 8.5) { label = 'Критический'; color = '#c084fc'; textColor = 'text-purple-400'; }
+      score = Math.min(10, score);
 
-      document.getElementById('meteoValue').textContent = riskRounded;
-      document.getElementById('meteoValue').className = `text-4xl font-bold ${textColor} leading-none`;
-      document.getElementById('meteoLabel').textContent = label;
-      document.getElementById('meteoLabel').className = `text-sm font-semibold ${textColor} mt-2`;
-      document.getElementById('meteoCircle').setAttribute('stroke', color);
-      document.getElementById('meteoCircle').setAttribute('stroke-dasharray', `${(riskRounded / 10) * 302} 302`);
+      const circle = document.getElementById('meteoCircle');
+      const pct = (score / 10) * 302;
+      let color = '#34d399', label = 'Низкий', tip = 'Хорошее самочувствие';
+      if (score >= 3) { color = '#facc15'; label = 'Умеренный'; tip = 'Возможны лёгкие реакции'; }
+      if (score >= 5) { color = '#fb923c'; label = 'Повышенный'; tip = 'Будьте внимательны к самочувствию'; }
+      if (score >= 7) { color = '#f87171'; label = 'Высокий'; tip = 'Рекомендуется снизить нагрузку'; }
+      if (score >= 9) { color = '#c084fc'; label = 'Критический'; tip = 'Оставайтесь дома, берегите здоровье'; }
 
-      let tip = 'Комфортная погода, рисков не выявлено';
-      if (riskRounded >= 3) tip = 'Возможны лёгкие реакции у чувствительных людей';
-      if (riskRounded >= 5) tip = 'Метеозависимым рекомендуется снизить нагрузку';
-      if (riskRounded >= 7) tip = 'Высокий риск обострений — избегайте нагрузок';
+      circle.setAttribute('stroke', color);
+      circle.setAttribute('stroke-dasharray', `${pct} 302`);
+      const mv = document.getElementById('meteoValue');
+      mv.textContent = score;
+      mv.style.color = color;
+      const ml = document.getElementById('meteoLabel');
+      ml.textContent = label;
+      ml.style.color = color;
       document.getElementById('meteoTip').textContent = tip;
 
+      const fEl = document.getElementById('meteoFactors');
       if (factors.length === 0) {
-        document.getElementById('meteoFactors').innerHTML = `<p class="text-slate-400">Нет активных факторов</p>`;
+        fEl.innerHTML = `<p class="text-slate-400">Нет активных факторов</p>`;
       } else {
-        document.getElementById('meteoFactors').innerHTML = factors.map(f =>
-          `<span class="inline-block px-2 py-1 rounded-lg bg-purple-500/15 text-purple-200 mr-1 mb-1">${f}</span>`
-        ).join('');
+        fEl.innerHTML = factors.map(f => `
+          <div class="flex items-start gap-2">
+            <i class="fa-solid ${f.icon} ${f.color} mt-0.5 text-xs"></i>
+            <span class="text-slate-200">${f.text}</span>
+          </div>`).join('');
       }
 
-      const alerts = [];
-      if (Math.abs(dP24) > 6) alerts.push(`Резкое изменение давления (${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)} гПа за 24ч)`);
-      if (Math.abs(dT24) > 10) alerts.push(`Сильный перепад температуры (${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°)`);
-      if (state.kp != null && state.kp >= 5) alerts.push(`Геомагнитная активность Kp=${state.kp.toFixed(1)} — возможны головные боли`);
-      if (aqi > 60) alerts.push(`Загрязнение воздуха AQI ${Math.round(aqi)}`);
+      if (score >= 7) alerts.push({ p: 'high', t: 'Высокий метео-риск', b: 'Позаботьтесь о самочувствии' });
+      if (dP24 != null && dP24 < -8) alerts.push({ p: 'medium', t: 'Резкое падение давления', b: `−${Math.abs(dP24).toFixed(1)} гПа за 24ч` });
+      if (state.kp != null && state.kp >= 5) alerts.push({ p: 'medium', t: 'Геомагнитная буря', b: `Kp ${state.kp.toFixed(1)}` });
 
+      const aEl = document.getElementById('meteoAlerts');
       if (alerts.length === 0) {
-        document.getElementById('meteoAlerts').innerHTML = `<p class="text-emerald-300"><i class="fa-solid fa-check-circle mr-1"></i>Оповещений нет</p>`;
+        aEl.innerHTML = `<p class="text-emerald-400 text-[11px]"><i class="fa-solid fa-check-circle mr-1"></i>Всё стабильно</p>`;
       } else {
-        document.getElementById('meteoAlerts').innerHTML = alerts.map(al =>
-          `<p class="text-amber-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${al}</p>`
-        ).join('');
+        aEl.innerHTML = alerts.map(al => `
+          <div class="flex items-start gap-2 px-2 py-1.5 rounded-lg ${al.p === 'high' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300'}">
+            <i class="fa-solid fa-exclamation-triangle text-xs mt-0.5"></i>
+            <div>
+              <p class="font-semibold text-[11px]">${al.t}</p>
+              <p class="text-[10px] opacity-80">${al.b}</p>
+            </div>
+          </div>`).join('');
       }
 
-      document.getElementById('deltaPressure24').textContent = `${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)} гПа`;
-      document.getElementById('deltaPressure24').className = `text-sm font-bold ${Math.abs(dP24) > 3 ? 'text-orange-400' : 'text-cyan-300'}`;
+      document.getElementById('deltaPressure24').textContent = dP24 != null ? `${dP24 > 0 ? '+' : ''}${dP24.toFixed(1)}` : '—';
+      document.getElementById('deltaTemp24').textContent = dT24 != null ? `${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°` : '—';
+      document.getElementById('pressureDeviation').textContent = `${pDev > 0 ? '+' : ''}${pDev.toFixed(1)}`;
+      document.getElementById('windShift12').textContent = windShift != null ? `${windShift > 0 ? '+' : ''}${Math.round(windShift)}°` : '—';
 
-      document.getElementById('deltaTemp24').textContent = `${dT24 > 0 ? '+' : ''}${dT24.toFixed(1)}°`;
-      document.getElementById('deltaTemp24').className = `text-sm font-bold ${Math.abs(dT24) > 5 ? 'text-orange-400' : 'text-amber-300'}`;
-
-      document.getElementById('pressureDeviation').textContent = `${pDev > 0 ? '+' : ''}${pDev.toFixed(1)} гПа`;
-      document.getElementById('pressureDeviation').className = `text-sm font-bold ${Math.abs(pDev) > 15 ? 'text-orange-400' : 'text-purple-300'}`;
-
-      document.getElementById('windShift12').textContent = `${Math.round(wdDiff)}°`;
-      document.getElementById('windShift12').className = `text-sm font-bold ${wdDiff > 90 ? 'text-orange-400' : 'text-sky-300'}`;
-
-      drawPressureSpark(w, idxNow);
+      renderPressureSpark(idx);
     }
 
-    function drawPressureSpark(w, idxNow) {
+    function renderPressureSpark(idx) {
+      const w = state.weather;
+      if (!w?.hourly?.pressure_msl) return;
+      const start = Math.max(0, idx - 23);
+      const slice = w.hourly.pressure_msl.slice(start, idx + 1);
       const svg = document.getElementById('pressureSpark');
-      if (!svg || !w.hourly.pressure_msl) return;
-      const start = Math.max(0, idxNow - 23);
-      const vals = w.hourly.pressure_msl.slice(start, idxNow + 1);
-      if (vals.length < 2) { svg.innerHTML = ''; return; }
+      if (!svg || !slice.length) return;
 
-      const min = Math.min(...vals), max = Math.max(...vals);
-      const range = Math.max(0.1, max - min);
+      const min = Math.min(...slice);
+      const max = Math.max(...slice);
+      const span = max - min || 1;
       const W = 300, H = 60, pad = 4;
-
-      const pts = vals.map((v, i) => {
-        const x = pad + (i / (vals.length - 1)) * (W - pad * 2);
-        const y = H - pad - ((v - min) / range) * (H - pad * 2);
+      const pts = slice.map((v, i) => {
+        const x = (i / Math.max(1, slice.length - 1)) * W;
+        const y = H - pad - ((v - min) / span) * (H - pad * 2);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(' ');
-
+      });
+      const line = pts.join(' ');
+      const area = `0,${H} ${line} ${W},${H}`;
       svg.innerHTML = `
-        <polyline points="${pts} ${W - pad},${H - pad} ${pad},${H - pad}" fill="rgba(34,211,238,0.15)" stroke="none" />
-        <polyline points="${pts}" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        <polyline points="${line}" fill="none" stroke="#22d3ee" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <polygon points="${area}" fill="rgba(34,211,238,0.12)"/>
+        <text x="2" y="12" fill="#64748b" font-size="8">${max.toFixed(0)}</text>
+        <text x="2" y="${H - 2}" fill="#64748b" font-size="8">${min.toFixed(0)}</text>
       `;
     }
 
     // ================= INIT =================
     TelegramWebApp.init();
+    if (TelegramWebApp.startParam) TelegramWebApp.handleStartParam(TelegramWebApp.startParam);
 
-    // Восстановить сохранённую геолокацию
-    try {
-      const saved = localStorage.getItem('nex_geo');
-      if (saved) {
-        const g = JSON.parse(saved);
-        if (g.lat != null && g.lon != null) {
-          state.lat = g.lat; state.lon = g.lon;
-          state.city = g.city || state.city;
-          state.country = g.country || state.country;
-        }
-      }
-    } catch (e) {}
-
+    // Показываем актуальную единицу измерения
     document.getElementById('unitBadge').textContent = `°${state.unit}`;
 
-    // Analytics init (ждёт Firebase)
-    Analytics.init().then(() => {
-      Analytics.track('app_loaded', {
-        city: state.city,
-        country: state.country
-      });
-    }).catch(e => console.warn('Analytics init failed', e));
+    // Аналитика (не блокирует)
+    Analytics.init().catch(e => console.warn('[analytics] init', e));
 
-    // Обработать Telegram start_param
-    if (TelegramWebApp.startParam) {
-      TelegramWebApp.handleStartParam(TelegramWebApp.startParam);
-    }
-
-    // Первичная загрузка погоды
-    loadWeather(state.lat, state.lon, state.city, state.country);
-
-    // Периодическое обновление (раз в 10 минут)
-    setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadWeather(state.lat, state.lon, state.city, state.country);
-      }
-    }, 10 * 60 * 1000);
+    // Стартовая загрузка погоды
+    (function initWeather() {
+      try {
+        const saved = localStorage.getItem('nex_geo');
+        if (saved) {
+          const g = JSON.parse(saved);
+          if (g.lat && g.lon) {
+            loadWeather(g.lat, g.lon, g.city || 'Локация', g.country || '');
+            return;
+          }
+        }
+      } catch {}
+      loadWeather(state.lat, state.lon, state.city, state.country);
+    })();
   </script>
 </body>
 </html>
